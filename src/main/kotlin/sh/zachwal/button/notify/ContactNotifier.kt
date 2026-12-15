@@ -117,7 +117,7 @@ class ContactNotifier @Inject constructor(
         val endDate = LocalDate.now()
         val startDate = endDate.minusDays(90)
         val aggregatedCounts = contactPressCountDAO.aggregateCountsByContact(startDate, endDate)
-        return contacts.sortedByDescending { c -> aggregatedCounts[c.id] ?: 0 }
+        return contacts.sortedByDescending { c -> aggregatedCounts[c.id] ?: 0L }
     }
 
     internal fun isInQuietHours(prefs: NotificationPreferences, now: Instant): Boolean {

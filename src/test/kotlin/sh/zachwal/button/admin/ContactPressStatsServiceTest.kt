@@ -132,7 +132,7 @@ class ContactPressStatsServiceTest {
     fun `pressStats sums materialized and today counts for the same contact`() {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10L)
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 3L)
 
         val result = service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
@@ -145,7 +145,7 @@ class ContactPressStatsServiceTest {
     fun `pressStats contact with only materialized count appears with correct total`() {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
@@ -172,7 +172,7 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         val bob = contact(id = 2, name = "Bob")
         every { contactDAO.selectContacts() } returns listOf(alice, bob)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10, 2 to 3)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10L, 2 to 3L)
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 2L)
 
         val result = service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
@@ -189,7 +189,7 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         val bob = contact(id = 2, name = "Bob")
         every { contactDAO.selectContacts() } returns listOf(alice, bob)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
@@ -203,7 +203,7 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
         // Contact ID 99 appears in press data but not in contactDAO (FK mismatch)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 3, 99 to 10)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 3L, 99 to 10L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
@@ -231,7 +231,7 @@ class ContactPressStatsServiceTest {
         val bob = contact(id = 2, name = "Bob")
         val carol = contact(id = 3, name = "Carol")
         every { contactDAO.selectContacts() } returns listOf(alice, bob, carol)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 2, 2 to 10, 3 to 5)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 2L, 2 to 10L, 3 to 5L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
@@ -247,7 +247,7 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         val bob = contact(id = 2, name = "Bob")
         every { contactDAO.selectContacts() } returns listOf(alice, bob)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.allContactStats(TimeRange.LAST_90_DAYS)
@@ -261,7 +261,7 @@ class ContactPressStatsServiceTest {
         val bob = contact(id = 2, name = "Bob")
         val carol = contact(id = 3, name = "Carol")
         every { contactDAO.selectContacts() } returns listOf(alice, bob, carol)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(3 to 10, 1 to 3)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(3 to 10L, 1 to 3L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.allContactStats(TimeRange.LAST_90_DAYS)
@@ -274,7 +274,7 @@ class ContactPressStatsServiceTest {
     fun `allContactStats returns correct counts for contacts with presses`() {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7L)
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 3L)
 
         val result = service.allContactStats(TimeRange.LAST_90_DAYS)

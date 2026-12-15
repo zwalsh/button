@@ -80,9 +80,8 @@ class ContactPressStatsService @Inject constructor(
         val middle = contactPressCountDAO.aggregateCountsByContact(firstMaterializedDay, yesterday.minusDays(1))
         val end = pressDAO.countByContactSince(yesterdayStart)
 
-        return listOf<Map<Int, Number>>(beginning, middle, end)
-            .flatMap { it.entries }
-            .groupBy({ it.key }, { it.value.toLong() })
+        return (beginning.toList() + middle.toList() + end.toList())
+            .groupBy({ (id, _) -> id }, { (_, count) -> count })
             .mapValues { (_, counts) -> counts.sum() }
     }
 
