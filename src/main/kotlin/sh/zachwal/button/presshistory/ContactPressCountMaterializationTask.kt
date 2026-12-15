@@ -21,7 +21,7 @@ class ContactPressCountMaterializationTask @Inject constructor(
     fun runMaterialization() {
         val today = LocalDate.now(ZoneOffset.UTC)
         val yesterday = today.minusDays(1)
-        val contacts = contactDAO.selectActiveContacts()
+        val contacts = contactDAO.selectContacts()
         for (contact in contacts) {
             logger.info("Materializing press counts for contact id={}, name={}", contact.id, contact.name)
             val contactId = contact.id
