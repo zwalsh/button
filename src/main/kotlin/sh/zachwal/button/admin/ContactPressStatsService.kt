@@ -4,8 +4,11 @@ import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
 import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.jdbi.Contact
+import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
+import java.time.ZoneId
+import java.time.ZoneOffset.UTC
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -30,6 +33,7 @@ class ContactPressStatsService @Inject constructor(
     private val contactDAO: ContactDAO,
     private val contactPressCountDAO: ContactPressCountDAO,
     private val pressDAO: PressDAO,
+    private val clock: Clock,
 ) {
     fun allContactStats(range: TimeRange): List<ContactPressStat> {
         val statsById = pressStats(range).associateBy { it.contact.id }
@@ -38,38 +42,50 @@ class ContactPressStatsService @Inject constructor(
             .sortedByDescending { it.count }
     }
 
-    fun pressStats(range: TimeRange): List<ContactPressStat> {
-        val today = LocalDate.now(ZoneOffset.UTC)
+    fun zoneForContact(contactId: Int): ZoneId =
+        contactDAO.findContact(contactId)?.notificationPreferences?.timezone?.let { ZoneId.of(it) } ?: EASTERN
+
+    fun pressStats(range: TimeRange, zone: ZoneId = EASTERN): List<ContactPressStat> {
+        val now = clock.instant()
+        val today = LocalDate.ofInstant(now, zone)
         val startDate: LocalDate = when (range) {
             TimeRange.TODAY -> today
-            TimeRange.LAST_7_DAYS -> today.minusDays(7)
-            TimeRange.LAST_30_DAYS -> today.minusDays(30)
-            TimeRange.LAST_90_DAYS -> today.minusDays(90)
+            TimeRange.LAST_7_DAYS -> today.minusDays(6)
+            TimeRange.LAST_30_DAYS -> today.minusDays(29)
+            TimeRange.LAST_90_DAYS -> today.minusDays(89)
             TimeRange.YEAR_TO_DATE -> LocalDate.of(today.year, 1, 1)
             TimeRange.ALL_TIME -> LocalDate.ofEpochDay(0)
         }
-
-        val yesterday = today.minusDays(1)
-        val materialized: Map<Int, Long> = if (startDate <= yesterday) {
-            contactPressCountDAO
-                .aggregateCountsByContact(startDate, yesterday)
-                .mapValues { it.value.toLong() }
-        } else {
-            emptyMap()
-        }
-
-        val todayStart = today.atStartOfDay(ZoneOffset.UTC).toInstant()
-        val todayCounts: Map<Int, Long> = pressDAO.countByContactSince(todayStart)
-
-        val allIds = (materialized.keys + todayCounts.keys).toSet()
+        val counts = countByContact(startDate.atStartOfDay(zone).toInstant(), now)
         val contactsById = contactDAO.selectContacts().associateBy { it.id }
 
-        return allIds.mapNotNull { id ->
-            val contact = contactsById[id] ?: return@mapNotNull null
-            val count = (materialized[id] ?: 0L) + (todayCounts[id] ?: 0L)
-            ContactPressStat(contact, count)
-        }
+        return counts.mapNotNull { (id, count) -> contactsById[id]?.let { ContactPressStat(it, count) } }
             .filter { it.count > 0 }
             .sortedByDescending { it.count }
+    }
+
+    /**
+     * Materialized counts are per UTC day, so the partial UTC day at the start comes from raw presses.
+     * So do yesterday and today, because yesterday may not be materialized yet (the task runs every 24h).
+     */
+    private fun countByContact(start: Instant, now: Instant): Map<Int, Long> {
+        val yesterday = LocalDate.ofInstant(now, UTC).minusDays(1)
+        val yesterdayStart = yesterday.atStartOfDay(UTC).toInstant()
+        if (start >= yesterdayStart) {
+            return pressDAO.countByContactSince(start)
+        }
+
+        val firstMaterializedDay = LocalDate.ofInstant(start, UTC).plusDays(1)
+        val beginning = pressDAO.countByContactBetween(start, firstMaterializedDay.atStartOfDay(UTC).toInstant())
+        val middle = contactPressCountDAO.aggregateCountsByContact(firstMaterializedDay, yesterday.minusDays(1))
+        val end = pressDAO.countByContactSince(yesterdayStart)
+
+        return (beginning.toList() + middle.toList() + end.toList())
+            .groupBy({ (id, _) -> id }, { (_, count) -> count })
+            .mapValues { (_, counts) -> counts.sum() }
+    }
+
+    companion object {
+        private val EASTERN = ZoneId.of("America/New_York")
     }
 }

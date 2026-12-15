@@ -74,7 +74,7 @@ class ContactPressCountDAOTest(private val jdbi: Jdbi) {
             LocalDate.parse("2025-12-01"),
             LocalDate.parse("2025-12-03")
         )
-        assertThat(result).containsExactly(1, 14, 2, 7)
+        assertThat(result).containsExactly(1, 14L, 2, 7L)
     }
 
     @Test

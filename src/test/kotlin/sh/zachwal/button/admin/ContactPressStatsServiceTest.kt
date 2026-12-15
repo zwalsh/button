@@ -5,11 +5,13 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
 import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.jdbi.contact
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -20,11 +22,16 @@ class ContactPressStatsServiceTest {
     private val contactPressCountDAO = mockk<ContactPressCountDAO>()
     private val pressDAO = mockk<PressDAO>()
 
-    private val service = ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO)
+    private val service = ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO, Clock.systemUTC())
 
     private val today = LocalDate.now(ZoneOffset.UTC)
     private val yesterday = today.minusDays(1)
     private val todayMidnight = today.atStartOfDay(ZoneOffset.UTC).toInstant()
+
+    @BeforeEach
+    fun setup() {
+        every { pressDAO.countByContactBetween(any(), any()) } returns emptyMap()
+    }
 
     // --- TODAY range ---
 
@@ -33,7 +40,7 @@ class ContactPressStatsServiceTest {
         every { contactDAO.selectContacts() } returns emptyList()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        service.pressStats(TimeRange.TODAY)
+        service.pressStats(TimeRange.TODAY, ZoneOffset.UTC)
 
         verify(exactly = 0) { contactPressCountDAO.aggregateCountsByContact(any(), any()) }
     }
@@ -44,7 +51,7 @@ class ContactPressStatsServiceTest {
         every { contactDAO.selectContacts() } returns emptyList()
         every { pressDAO.countByContactSince(capture(sinceSlot)) } returns emptyMap()
 
-        service.pressStats(TimeRange.TODAY)
+        service.pressStats(TimeRange.TODAY, ZoneOffset.UTC)
 
         assertThat(sinceSlot.captured).isEqualTo(todayMidnight)
     }
@@ -52,71 +59,71 @@ class ContactPressStatsServiceTest {
     // --- Materialized query date ranges ---
 
     @Test
-    fun `pressStats LAST_7_DAYS queries materialized from 7 days ago through yesterday`() {
+    fun `pressStats LAST_7_DAYS queries materialized from 5 days ago through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
         every { contactPressCountDAO.aggregateCountsByContact(capture(startSlot), capture(endSlot)) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        service.pressStats(TimeRange.LAST_7_DAYS)
+        service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(today.minusDays(7))
-        assertThat(endSlot.captured).isEqualTo(yesterday)
+        assertThat(startSlot.captured).isEqualTo(today.minusDays(6).plusDays(1))
+        assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
     @Test
-    fun `pressStats LAST_30_DAYS queries materialized from 30 days ago through yesterday`() {
+    fun `pressStats LAST_30_DAYS queries materialized from 28 days ago through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
         every { contactPressCountDAO.aggregateCountsByContact(capture(startSlot), capture(endSlot)) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        service.pressStats(TimeRange.LAST_30_DAYS)
+        service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(today.minusDays(30))
-        assertThat(endSlot.captured).isEqualTo(yesterday)
+        assertThat(startSlot.captured).isEqualTo(today.minusDays(29).plusDays(1))
+        assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
     @Test
-    fun `pressStats YEAR_TO_DATE queries materialized from Jan 1 of current year through yesterday`() {
+    fun `pressStats YEAR_TO_DATE queries materialized from Jan 2 of current year through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
         every { contactPressCountDAO.aggregateCountsByContact(capture(startSlot), capture(endSlot)) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        service.pressStats(TimeRange.YEAR_TO_DATE)
+        service.pressStats(TimeRange.YEAR_TO_DATE, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(LocalDate.of(today.year, 1, 1))
-        assertThat(endSlot.captured).isEqualTo(yesterday)
+        assertThat(startSlot.captured).isEqualTo(LocalDate.of(today.year, 1, 1).plusDays(1))
+        assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
     @Test
-    fun `pressStats ALL_TIME queries materialized from epoch day zero through yesterday`() {
+    fun `pressStats ALL_TIME queries materialized from epoch day one through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
         every { contactPressCountDAO.aggregateCountsByContact(capture(startSlot), capture(endSlot)) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        service.pressStats(TimeRange.ALL_TIME)
+        service.pressStats(TimeRange.ALL_TIME, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(LocalDate.ofEpochDay(0))
-        assertThat(endSlot.captured).isEqualTo(yesterday)
+        assertThat(startSlot.captured).isEqualTo(LocalDate.ofEpochDay(0).plusDays(1))
+        assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
     @Test
-    fun `pressStats non-TODAY ranges always pass today midnight UTC to countByContactSince`() {
+    fun `pressStats non-TODAY ranges count raw presses since yesterday midnight UTC`() {
         val sinceSlot = slot<Instant>()
         every { contactDAO.selectContacts() } returns emptyList()
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns emptyMap()
         every { pressDAO.countByContactSince(capture(sinceSlot)) } returns emptyMap()
 
-        service.pressStats(TimeRange.LAST_7_DAYS)
+        service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
 
-        assertThat(sinceSlot.captured).isEqualTo(todayMidnight)
+        assertThat(sinceSlot.captured).isEqualTo(yesterday.atStartOfDay(ZoneOffset.UTC).toInstant())
     }
 
     // --- Merge logic ---
@@ -125,10 +132,10 @@ class ContactPressStatsServiceTest {
     fun `pressStats sums materialized and today counts for the same contact`() {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10L)
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 3L)
 
-        val result = service.pressStats(TimeRange.LAST_7_DAYS)
+        val result = service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
 
         assertThat(result).hasSize(1)
         assertThat(result[0].count).isEqualTo(13L)
@@ -138,10 +145,10 @@ class ContactPressStatsServiceTest {
     fun `pressStats contact with only materialized count appears with correct total`() {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
         assertThat(result).hasSize(1)
         assertThat(result[0].count).isEqualTo(7L)
@@ -154,7 +161,7 @@ class ContactPressStatsServiceTest {
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 4L)
 
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
         assertThat(result).hasSize(1)
         assertThat(result[0].count).isEqualTo(4L)
@@ -165,10 +172,10 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         val bob = contact(id = 2, name = "Bob")
         every { contactDAO.selectContacts() } returns listOf(alice, bob)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10, 2 to 3)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 10L, 2 to 3L)
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 2L)
 
-        val result = service.pressStats(TimeRange.LAST_7_DAYS)
+        val result = service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
 
         val byId = result.associateBy { it.contact.id }
         assertThat(byId[1]!!.count).isEqualTo(12L)
@@ -182,10 +189,10 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         val bob = contact(id = 2, name = "Bob")
         every { contactDAO.selectContacts() } returns listOf(alice, bob)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
         assertThat(result).hasSize(1)
         assertThat(result[0].contact).isEqualTo(alice)
@@ -196,10 +203,10 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
         // Contact ID 99 appears in press data but not in contactDAO (FK mismatch)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 3, 99 to 10)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 3L, 99 to 10L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
         assertThat(result).hasSize(1)
         assertThat(result[0].contact).isEqualTo(alice)
@@ -211,7 +218,7 @@ class ContactPressStatsServiceTest {
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
         assertThat(result).isEmpty()
     }
@@ -224,10 +231,10 @@ class ContactPressStatsServiceTest {
         val bob = contact(id = 2, name = "Bob")
         val carol = contact(id = 3, name = "Carol")
         every { contactDAO.selectContacts() } returns listOf(alice, bob, carol)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 2, 2 to 10, 3 to 5)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 2L, 2 to 10L, 3 to 5L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
         assertThat(result.map { it.contact }).containsExactly(bob, carol, alice).inOrder()
         assertThat(result.map { it.count }).containsExactly(10L, 5L, 2L).inOrder()
@@ -240,7 +247,7 @@ class ContactPressStatsServiceTest {
         val alice = contact(id = 1, name = "Alice")
         val bob = contact(id = 2, name = "Bob")
         every { contactDAO.selectContacts() } returns listOf(alice, bob)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 5L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.allContactStats(TimeRange.LAST_90_DAYS)
@@ -254,7 +261,7 @@ class ContactPressStatsServiceTest {
         val bob = contact(id = 2, name = "Bob")
         val carol = contact(id = 3, name = "Carol")
         every { contactDAO.selectContacts() } returns listOf(alice, bob, carol)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(3 to 10, 1 to 3)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(3 to 10L, 1 to 3L)
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
         val result = service.allContactStats(TimeRange.LAST_90_DAYS)
@@ -267,7 +274,7 @@ class ContactPressStatsServiceTest {
     fun `allContactStats returns correct counts for contacts with presses`() {
         val alice = contact(id = 1, name = "Alice")
         every { contactDAO.selectContacts() } returns listOf(alice)
-        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7)
+        every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(1 to 7L)
         every { pressDAO.countByContactSince(any()) } returns mapOf(1 to 3L)
 
         val result = service.allContactStats(TimeRange.LAST_90_DAYS)
@@ -279,17 +286,17 @@ class ContactPressStatsServiceTest {
     // --- TimeRange.fromParam ---
 
     @Test
-    fun `pressStats LAST_90_DAYS queries materialized from 90 days ago through yesterday`() {
+    fun `pressStats LAST_90_DAYS queries materialized from 88 days ago through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
         every { contactPressCountDAO.aggregateCountsByContact(capture(startSlot), capture(endSlot)) } returns emptyMap()
         every { pressDAO.countByContactSince(any()) } returns emptyMap()
 
-        service.pressStats(TimeRange.LAST_90_DAYS)
+        service.pressStats(TimeRange.LAST_90_DAYS, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(today.minusDays(90))
-        assertThat(endSlot.captured).isEqualTo(yesterday)
+        assertThat(startSlot.captured).isEqualTo(today.minusDays(89).plusDays(1))
+        assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
     @Test

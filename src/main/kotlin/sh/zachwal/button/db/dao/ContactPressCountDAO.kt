@@ -46,5 +46,5 @@ interface ContactPressCountDAO {
         group by contact_id
     """
     )
-    fun aggregateCountsByContact(startDate: java.time.LocalDate, endDate: java.time.LocalDate): Map<Int, Int>
+    fun aggregateCountsByContact(startDate: java.time.LocalDate, endDate: java.time.LocalDate): Map<Int, Long>
 }

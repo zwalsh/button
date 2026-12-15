@@ -20,6 +20,10 @@ class ApplicationModule : AbstractModule() {
 
     @Provides
     @Singleton
+    fun clock(): Clock = Clock.systemUTC()
+
+    @Provides
+    @Singleton
     fun dailyStatsConfig(): DailyStatsConfig = DailyStatsConfig(
         clock = Clock.systemDefaultZone(),
         rolloverCheckIntervalMs = 500L,

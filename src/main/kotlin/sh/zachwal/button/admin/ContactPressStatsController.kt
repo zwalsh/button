@@ -5,6 +5,8 @@ import io.ktor.server.application.call
 import io.ktor.server.html.respondHtml
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
+import io.ktor.server.sessions.get
+import io.ktor.server.sessions.sessions
 import kotlinx.html.FormMethod
 import kotlinx.html.HTML
 import kotlinx.html.body
@@ -27,6 +29,7 @@ import kotlinx.html.tr
 import sh.zachwal.button.controller.Controller
 import sh.zachwal.button.roles.adminRoute
 import sh.zachwal.button.roles.contactRoute
+import sh.zachwal.button.session.principals.ContactSessionPrincipal
 import sh.zachwal.button.sharedhtml.headSetup
 import sh.zachwal.button.sharedhtml.responsiveTable
 
@@ -46,7 +49,8 @@ class ContactPressStatsController @Inject constructor(
         contactRoute("/leaderboard") {
             get {
                 val range = TimeRange.fromParam(call.request.queryParameters["range"])
-                val stats = service.pressStats(range)
+                val contactSession = call.sessions.get<ContactSessionPrincipal>()!!
+                val stats = service.pressStats(range, service.zoneForContact(contactSession.contactId))
                 call.respondHtml { leaderboardPage(range, stats) }
             }
         }

@@ -90,4 +90,16 @@ interface PressDAO {
         """
     )
     fun countByContactSince(since: Instant): Map<Int, Long>
+
+    @KeyColumn("contact_id")
+    @ValueColumn("count")
+    @SqlQuery(
+        """
+        select contact_id, count(*) as count
+        from press
+        where time >= :start and time < :end and contact_id is not null
+        group by contact_id
+        """
+    )
+    fun countByContactBetween(start: Instant, end: Instant): Map<Int, Long>
 }
