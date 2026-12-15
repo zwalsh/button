@@ -11,6 +11,7 @@ import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.ContactPressCount
+import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -31,7 +32,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
         val contactPressCountDAO = jdbi.onDemand(ContactPressCountDAO::class.java)
         val pressDAO = jdbi.onDemand(PressDAO::class.java)
 
-        service = ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO)
+        service = ContactPressStatsService(contactDAO, contactPressCountDAO, Clock.systemUTC())
 
         alice = contactDAO.createContact("Alice", "+15550000001")
         bob = contactDAO.createContact("Bob", "+15550000002")
@@ -53,7 +54,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
 
     @Test
     fun `TODAY returns only live press counts from the press table`() {
-        val result = service.pressStats(TimeRange.TODAY)
+        val result = service.pressStats(TimeRange.TODAY, ZoneOffset.UTC)
         val byName = result.associateBy { it.contact.name }
 
         assertThat(byName["Alice"]!!.count).isEqualTo(2)
@@ -63,7 +64,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
 
     @Test
     fun `LAST_7_DAYS excludes materialized rows older than 7 days`() {
-        val result = service.pressStats(TimeRange.LAST_7_DAYS)
+        val result = service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
         val byName = result.associateBy { it.contact.name }
 
         // Alice: day -5 (7) + 2 today = 9; day -15 excluded
@@ -74,7 +75,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
 
     @Test
     fun `LAST_30_DAYS merges materialized and live counts and sorts descending`() {
-        val result = service.pressStats(TimeRange.LAST_30_DAYS)
+        val result = service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
         val byName = result.associateBy { it.contact.name }
 
         assertThat(byName["Alice"]!!.count).isEqualTo(14) // 5+7+2
@@ -85,7 +86,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
 
     @Test
     fun `ALL_TIME includes materialized rows older than 30 days`() {
-        val result = service.pressStats(TimeRange.ALL_TIME)
+        val result = service.pressStats(TimeRange.ALL_TIME, ZoneOffset.UTC)
         val byName = result.associateBy { it.contact.name }
 
         // Alice: 5+7+20 materialized + 2 today = 34
@@ -97,7 +98,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
     @Test
     fun `contacts with no presses are excluded from all ranges`() {
         for (range in TimeRange.values()) {
-            val names = service.pressStats(range).map { it.contact.name }
+            val names = service.pressStats(range, ZoneOffset.UTC).map { it.contact.name }
             assertThat(names).doesNotContain("Carol")
         }
     }

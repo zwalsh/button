@@ -5,6 +5,8 @@ import io.ktor.server.application.call
 import io.ktor.server.html.respondHtml
 import io.ktor.server.routing.Routing
 import io.ktor.server.routing.get
+import io.ktor.server.sessions.get
+import io.ktor.server.sessions.sessions
 import kotlinx.html.FormMethod
 import kotlinx.html.HTML
 import kotlinx.html.body
@@ -24,11 +26,14 @@ import kotlinx.html.th
 import kotlinx.html.thead
 import kotlinx.html.title
 import kotlinx.html.tr
+import sh.zachwal.button.contact.timezoneDisplayName
 import sh.zachwal.button.controller.Controller
 import sh.zachwal.button.roles.adminRoute
 import sh.zachwal.button.roles.contactRoute
+import sh.zachwal.button.session.principals.ContactSessionPrincipal
 import sh.zachwal.button.sharedhtml.headSetup
 import sh.zachwal.button.sharedhtml.responsiveTable
+import java.time.ZoneId
 
 @Controller
 class ContactPressStatsController @Inject constructor(
@@ -39,20 +44,26 @@ class ContactPressStatsController @Inject constructor(
         adminRoute("/admin/contact-press-stats") {
             get {
                 val range = TimeRange.fromParam(call.request.queryParameters["range"])
-                val stats = service.pressStats(range)
-                call.respondHtml { leaderboardPage(range, stats) }
-            }
-        }
-        contactRoute("/leaderboard") {
-            get {
-                val range = TimeRange.fromParam(call.request.queryParameters["range"])
-                val stats = service.pressStats(range)
-                call.respondHtml { leaderboardPage(range, stats) }
+                val zone = ContactPressStatsService.DEFAULT_ZONE
+                val stats = service.pressStats(range, zone)
+                call.respondHtml { leaderboardPage(range, zone, stats) }
             }
         }
     }
 
-    private fun HTML.leaderboardPage(range: TimeRange, stats: List<ContactPressStat>) {
+    internal fun Routing.leaderboard() {
+        contactRoute("/leaderboard") {
+            get {
+                val range = TimeRange.fromParam(call.request.queryParameters["range"])
+                val contactSession = call.sessions.get<ContactSessionPrincipal>()!!
+                val zone = service.zoneForContact(contactSession.contactId)
+                val stats = service.pressStats(range, zone)
+                call.respondHtml { leaderboardPage(range, zone, stats) }
+            }
+        }
+    }
+
+    private fun HTML.leaderboardPage(range: TimeRange, zone: ZoneId, stats: List<ContactPressStat>) {
         head {
             title { +"Leaderboard" }
             headSetup()
@@ -74,6 +85,11 @@ class ContactPressStatsController @Inject constructor(
                             }
                         }
                         submitInput(classes = "btn btn-primary") { value = "Go" }
+                    }
+                    if (range != TimeRange.ALL_TIME) {
+                        div(classes = "text-center text-muted small mt-1") {
+                            +"Days start at midnight, ${timezoneDisplayName(zone.id)}"
+                        }
                     }
                     div(classes = "text-center mt-1") {
                         span(classes = "text-muted small") {
