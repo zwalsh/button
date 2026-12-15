@@ -56,4 +56,14 @@ class ContactPressCountMaterializationTaskTest(private val jdbi: Jdbi) {
         val counts = contactPressCountDAO.findAllForContact(contact.id)
         assertEquals(0, counts.size)
     }
+
+    @Test
+    fun `materializes inactive contacts`() {
+        val contact = contactDAO.createContact("Erin", "+15550000005")
+        contactDAO.updateContactStatus(contact.id, false)
+        pressDAO.createPressAtTime("remote", contact.id, Instant.now().minus(1, ChronoUnit.DAYS))
+        task.runMaterialization()
+        val counts = contactPressCountDAO.findAllForContact(contact.id)
+        assertEquals(1, counts.size)
+    }
 }
