@@ -26,14 +26,12 @@ import kotlinx.html.th
 import kotlinx.html.thead
 import kotlinx.html.title
 import kotlinx.html.tr
-import sh.zachwal.button.contact.timezoneDisplayName
 import sh.zachwal.button.controller.Controller
 import sh.zachwal.button.roles.adminRoute
 import sh.zachwal.button.roles.contactRoute
 import sh.zachwal.button.session.principals.ContactSessionPrincipal
 import sh.zachwal.button.sharedhtml.headSetup
 import sh.zachwal.button.sharedhtml.responsiveTable
-import java.time.ZoneId
 
 @Controller
 class ContactPressStatsController @Inject constructor(
@@ -44,26 +42,21 @@ class ContactPressStatsController @Inject constructor(
         adminRoute("/admin/contact-press-stats") {
             get {
                 val range = TimeRange.fromParam(call.request.queryParameters["range"])
-                val zone = ContactPressStatsService.DEFAULT_ZONE
-                val stats = service.pressStats(range, zone)
-                call.respondHtml { leaderboardPage(range, zone, stats) }
+                val stats = service.pressStats(range)
+                call.respondHtml { leaderboardPage(range, stats) }
             }
         }
-    }
-
-    internal fun Routing.leaderboard() {
         contactRoute("/leaderboard") {
             get {
                 val range = TimeRange.fromParam(call.request.queryParameters["range"])
                 val contactSession = call.sessions.get<ContactSessionPrincipal>()!!
-                val zone = service.zoneForContact(contactSession.contactId)
-                val stats = service.pressStats(range, zone)
-                call.respondHtml { leaderboardPage(range, zone, stats) }
+                val stats = service.pressStats(range, service.zoneForContact(contactSession.contactId))
+                call.respondHtml { leaderboardPage(range, stats) }
             }
         }
     }
 
-    private fun HTML.leaderboardPage(range: TimeRange, zone: ZoneId, stats: List<ContactPressStat>) {
+    private fun HTML.leaderboardPage(range: TimeRange, stats: List<ContactPressStat>) {
         head {
             title { +"Leaderboard" }
             headSetup()
@@ -85,11 +78,6 @@ class ContactPressStatsController @Inject constructor(
                             }
                         }
                         submitInput(classes = "btn btn-primary") { value = "Go" }
-                    }
-                    if (range != TimeRange.ALL_TIME) {
-                        div(classes = "text-center text-muted small mt-1") {
-                            +"Days start at midnight, ${timezoneDisplayName(zone.id)}"
-                        }
                     }
                     div(classes = "text-center mt-1") {
                         span(classes = "text-muted small") {

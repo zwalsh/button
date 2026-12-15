@@ -7,7 +7,6 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.ContactPressCount
-import java.time.Instant
 import java.time.LocalDate
 
 @ExtendWith(DatabaseExtension::class)
@@ -85,21 +84,5 @@ class ContactPressCountDAOTest(private val jdbi: Jdbi) {
             LocalDate.parse("2025-01-31")
         )
         assertThat(result).isEmpty()
-    }
-
-    @Test
-    fun `countByContactSince keeps contacts separate and excludes anonymous presses`() {
-        val pressDAO = jdbi.onDemand(PressDAO::class.java)
-        val since = Instant.parse("2025-12-01T05:00:00Z")
-        // Contact 1 is materialized through 12-02, contact 2 never was
-        dao.upsert(ContactPressCount(1, LocalDate.parse("2025-12-01"), 100)) // only partly in range
-        dao.upsert(ContactPressCount(1, LocalDate.parse("2025-12-02"), 7))
-        for (contactId in listOf(1, 2, null)) {
-            pressDAO.createPressAtTime("remote", contactId, since.minusSeconds(1))
-            pressDAO.createPressAtTime("remote", contactId, since)
-            pressDAO.createPressAtTime("remote", contactId, Instant.parse("2025-12-03T00:00:00Z"))
-        }
-
-        assertThat(dao.countByContactSince(since)).containsExactly(1, 9L, 2, 2L)
     }
 }

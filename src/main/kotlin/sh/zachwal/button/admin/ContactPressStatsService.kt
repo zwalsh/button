@@ -1,14 +1,14 @@
 package sh.zachwal.button.admin
 
-import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
+import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.jdbi.Contact
 import java.time.Clock
-import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZoneOffset.UTC
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -19,23 +19,6 @@ enum class TimeRange(val label: String, val queryParam: String) {
     LAST_90_DAYS("Last 90 Days", "90d"),
     YEAR_TO_DATE("Year to Date", "ytd"),
     ALL_TIME("All Time", "all");
-
-    /**
-     * When this range starts for someone in [zone]: always a local midnight, except for [ALL_TIME].
-     * "Last N Days" is N calendar days, counting today.
-     */
-    fun startInstant(now: Instant, zone: ZoneId): Instant {
-        val today = LocalDate.ofInstant(now, zone)
-        val startDate = when (this) {
-            TODAY -> today
-            LAST_7_DAYS -> today.minusDays(6)
-            LAST_30_DAYS -> today.minusDays(29)
-            LAST_90_DAYS -> today.minusDays(89)
-            YEAR_TO_DATE -> today.withDayOfYear(1)
-            ALL_TIME -> return Instant.EPOCH
-        }
-        return startDate.atStartOfDay(zone).toInstant()
-    }
 
     companion object {
         fun fromParam(param: String?): TimeRange =
@@ -49,44 +32,60 @@ data class ContactPressStat(val contact: Contact, val count: Long)
 class ContactPressStatsService @Inject constructor(
     private val contactDAO: ContactDAO,
     private val contactPressCountDAO: ContactPressCountDAO,
+    private val pressDAO: PressDAO,
     private val clock: Clock,
 ) {
-    private val logger = LoggerFactory.getLogger(ContactPressStatsService::class.java)
-
-    /** The time zone whose midnights should bound the ranges shown to this contact. */
-    fun zoneForContact(contactId: Int): ZoneId {
-        val timezone = contactDAO.findContact(contactId)?.notificationPreferences?.timezone
-            ?: return DEFAULT_ZONE
-        return try {
-            ZoneId.of(timezone)
-        } catch (e: DateTimeException) {
-            logger.warn("Contact id={} has invalid timezone {}", contactId, timezone, e)
-            DEFAULT_ZONE
-        }
-    }
-
-    fun allContactStats(range: TimeRange, zone: ZoneId = DEFAULT_ZONE): List<ContactPressStat> {
-        val statsById = pressStats(range, zone).associateBy { it.contact.id }
+    fun allContactStats(range: TimeRange): List<ContactPressStat> {
+        val statsById = pressStats(range).associateBy { it.contact.id }
         return contactDAO.selectContacts()
             .map { c -> statsById[c.id] ?: ContactPressStat(c, 0L) }
             .sortedByDescending { it.count }
     }
 
-    /**
-     * Press counts per contact, highest first. Every contact is counted over the same period, which
-     * starts at midnight in [zone], the time zone of whoever is looking.
-     */
-    fun pressStats(range: TimeRange, zone: ZoneId): List<ContactPressStat> {
-        val counts = contactPressCountDAO.countByContactSince(range.startInstant(clock.instant(), zone))
+    fun zoneForContact(contactId: Int): ZoneId =
+        contactDAO.findContact(contactId)?.notificationPreferences?.timezone?.let { ZoneId.of(it) } ?: EASTERN
+
+    fun pressStats(range: TimeRange, zone: ZoneId = EASTERN): List<ContactPressStat> {
+        val now = clock.instant()
+        val today = LocalDate.ofInstant(now, zone)
+        val startDate: LocalDate = when (range) {
+            TimeRange.TODAY -> today
+            TimeRange.LAST_7_DAYS -> today.minusDays(7)
+            TimeRange.LAST_30_DAYS -> today.minusDays(30)
+            TimeRange.LAST_90_DAYS -> today.minusDays(90)
+            TimeRange.YEAR_TO_DATE -> LocalDate.of(today.year, 1, 1)
+            TimeRange.ALL_TIME -> LocalDate.ofEpochDay(0)
+        }
+        val counts = countByContact(startDate.atStartOfDay(zone).toInstant(), now)
         val contactsById = contactDAO.selectContacts().associateBy { it.id }
 
-        return counts.mapNotNull { (id, count) ->
-            contactsById[id]?.let { ContactPressStat(it, count) }
-        }.sortedByDescending { it.count }
+        return counts.mapNotNull { (id, count) -> contactsById[id]?.let { ContactPressStat(it, count) } }
+            .filter { it.count > 0 }
+            .sortedByDescending { it.count }
+    }
+
+    /**
+     * Materialized counts are per UTC day, so the partial UTC day at the start comes from raw presses.
+     * So do yesterday and today, because yesterday may not be materialized yet (the task runs every 24h).
+     */
+    private fun countByContact(start: Instant, now: Instant): Map<Int, Long> {
+        val yesterday = LocalDate.ofInstant(now, UTC).minusDays(1)
+        val yesterdayStart = yesterday.atStartOfDay(UTC).toInstant()
+        if (start >= yesterdayStart) {
+            return pressDAO.countByContactSince(start)
+        }
+
+        val firstMaterializedDay = LocalDate.ofInstant(start, UTC).plusDays(1)
+        val beginning = pressDAO.countByContactBetween(start, firstMaterializedDay.atStartOfDay(UTC).toInstant())
+        val middle = contactPressCountDAO.aggregateCountsByContact(firstMaterializedDay, yesterday.minusDays(1))
+        val end = pressDAO.countByContactSince(yesterdayStart)
+
+        return (beginning.keys + middle.keys + end.keys).associateWith { id ->
+            (beginning[id] ?: 0L) + (middle[id] ?: 0) + (end[id] ?: 0L)
+        }
     }
 
     companion object {
-        /** For viewers without a time zone of their own, such as admins. */
-        val DEFAULT_ZONE: ZoneId = ZoneId.of("America/New_York")
+        private val EASTERN = ZoneId.of("America/New_York")
     }
 }

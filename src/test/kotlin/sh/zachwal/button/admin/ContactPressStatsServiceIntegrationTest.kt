@@ -32,7 +32,7 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
         val contactPressCountDAO = jdbi.onDemand(ContactPressCountDAO::class.java)
         val pressDAO = jdbi.onDemand(PressDAO::class.java)
 
-        service = ContactPressStatsService(contactDAO, contactPressCountDAO, Clock.systemUTC())
+        service = ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO, Clock.systemUTC())
 
         alice = contactDAO.createContact("Alice", "+15550000001")
         bob = contactDAO.createContact("Bob", "+15550000002")

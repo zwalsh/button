@@ -9,7 +9,6 @@ import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
 import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.extension.DatabaseExtension
-import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -27,7 +26,7 @@ class ContactPressCountMaterializationTaskTest(private val jdbi: Jdbi) {
         pressDAO = jdbi.onDemand(PressDAO::class.java)
         contactDAO = jdbi.onDemand(ContactDAO::class.java)
         contactPressCountDAO = jdbi.onDemand(ContactPressCountDAO::class.java)
-        task = ContactPressCountMaterializationTask(contactDAO, pressDAO, contactPressCountDAO, Clock.systemUTC())
+        task = ContactPressCountMaterializationTask(contactDAO, pressDAO, contactPressCountDAO)
     }
 
     @Test

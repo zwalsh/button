@@ -6,7 +6,6 @@ import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
 import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.jdbi.ContactPressCount
-import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -15,13 +14,12 @@ import kotlin.concurrent.timer
 class ContactPressCountMaterializationTask @Inject constructor(
     private val contactDAO: ContactDAO,
     private val pressDAO: PressDAO,
-    private val contactPressCountDAO: ContactPressCountDAO,
-    private val clock: Clock,
+    private val contactPressCountDAO: ContactPressCountDAO
 ) {
     private val logger = LoggerFactory.getLogger(ContactPressCountMaterializationTask::class.java)
 
     fun runMaterialization() {
-        val today = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC)
+        val today = LocalDate.now(ZoneOffset.UTC)
         val yesterday = today.minusDays(1)
         val contacts = contactDAO.selectActiveContacts()
         for (contact in contacts) {
@@ -35,8 +33,7 @@ class ContactPressCountMaterializationTask @Inject constructor(
             val startDate = lastMaterialized?.plusDays(1) ?: firstPressDate
             if (startDate > yesterday) continue
             val pressCounts = pressDAO.aggregatePressCountsByDate(contactId, startDate, yesterday)
-            // Oldest first: readers treat the latest materialized date as proof that all earlier days are done
-            for ((date, count) in pressCounts.toSortedMap()) {
+            for ((date, count) in pressCounts) {
                 logger.info("Contact pressed {} times on {}", count, date)
                 contactPressCountDAO.upsert(ContactPressCount(contactId, date, count))
             }
