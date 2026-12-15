@@ -59,7 +59,7 @@ class ContactPressStatsServiceTest {
     // --- Materialized query date ranges ---
 
     @Test
-    fun `pressStats LAST_7_DAYS queries materialized from 6 days ago through two days ago`() {
+    fun `pressStats LAST_7_DAYS queries materialized from 5 days ago through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
@@ -68,12 +68,12 @@ class ContactPressStatsServiceTest {
 
         service.pressStats(TimeRange.LAST_7_DAYS, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(today.minusDays(7).plusDays(1))
+        assertThat(startSlot.captured).isEqualTo(today.minusDays(6).plusDays(1))
         assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
     @Test
-    fun `pressStats LAST_30_DAYS queries materialized from 29 days ago through two days ago`() {
+    fun `pressStats LAST_30_DAYS queries materialized from 28 days ago through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
@@ -82,7 +82,7 @@ class ContactPressStatsServiceTest {
 
         service.pressStats(TimeRange.LAST_30_DAYS, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(today.minusDays(30).plusDays(1))
+        assertThat(startSlot.captured).isEqualTo(today.minusDays(29).plusDays(1))
         assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 
@@ -286,7 +286,7 @@ class ContactPressStatsServiceTest {
     // --- TimeRange.fromParam ---
 
     @Test
-    fun `pressStats LAST_90_DAYS queries materialized from 89 days ago through two days ago`() {
+    fun `pressStats LAST_90_DAYS queries materialized from 88 days ago through two days ago`() {
         val startSlot = slot<LocalDate>()
         val endSlot = slot<LocalDate>()
         every { contactDAO.selectContacts() } returns emptyList()
@@ -295,7 +295,7 @@ class ContactPressStatsServiceTest {
 
         service.pressStats(TimeRange.LAST_90_DAYS, ZoneOffset.UTC)
 
-        assertThat(startSlot.captured).isEqualTo(today.minusDays(90).plusDays(1))
+        assertThat(startSlot.captured).isEqualTo(today.minusDays(89).plusDays(1))
         assertThat(endSlot.captured).isEqualTo(yesterday.minusDays(1))
     }
 

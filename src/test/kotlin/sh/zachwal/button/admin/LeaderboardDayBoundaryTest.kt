@@ -46,10 +46,11 @@ class LeaderboardDayBoundaryTest(jdbi: Jdbi) {
 
     @Test
     fun `longer ranges include yesterday before it is materialized, and count it once after`() {
-        press("2026-12-07T00:00", times = 1) // first partial UTC day of the range
+        press("2026-12-07T23:59", times = 50) // just before the range: 7 days including today
+        press("2026-12-08T00:00", times = 1)
         press("2026-12-13T12:00", times = 100)
         press("2026-12-14T12:00", times = 10)
-        materialize("2026-12-07", 1)
+        materialize("2026-12-08", 51)
         materialize("2026-12-13", 100)
 
         assertThat(countAt("2026-12-14T18:59", TimeRange.LAST_7_DAYS)).isEqualTo(111)

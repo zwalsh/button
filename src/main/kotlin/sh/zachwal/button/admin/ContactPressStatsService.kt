@@ -50,9 +50,9 @@ class ContactPressStatsService @Inject constructor(
         val today = LocalDate.ofInstant(now, zone)
         val startDate: LocalDate = when (range) {
             TimeRange.TODAY -> today
-            TimeRange.LAST_7_DAYS -> today.minusDays(7)
-            TimeRange.LAST_30_DAYS -> today.minusDays(30)
-            TimeRange.LAST_90_DAYS -> today.minusDays(90)
+            TimeRange.LAST_7_DAYS -> today.minusDays(6)
+            TimeRange.LAST_30_DAYS -> today.minusDays(29)
+            TimeRange.LAST_90_DAYS -> today.minusDays(89)
             TimeRange.YEAR_TO_DATE -> LocalDate.of(today.year, 1, 1)
             TimeRange.ALL_TIME -> LocalDate.ofEpochDay(0)
         }
