@@ -12,28 +12,29 @@ import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.ContactPressCount
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 
 @ExtendWith(DatabaseExtension::class)
-class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
+class ContactPressStatsServiceIntegrationTest(jdbi: Jdbi) {
 
-    private lateinit var service: ContactPressStatsService
+    private val contactDAO = jdbi.onDemand(ContactDAO::class.java)
+    private val contactPressCountDAO = jdbi.onDemand(ContactPressCountDAO::class.java)
+    private val pressDAO = jdbi.onDemand(PressDAO::class.java)
+    private val service = ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO, Clock.systemUTC())
 
     private lateinit var alice: Contact
     private lateinit var bob: Contact
     private lateinit var carol: Contact
 
     private val today = LocalDate.now(ZoneOffset.UTC)
+    private val newYork = ZoneId.of("America/New_York")
 
     @BeforeEach
     fun setup() {
-        val contactDAO = jdbi.onDemand(ContactDAO::class.java)
-        val contactPressCountDAO = jdbi.onDemand(ContactPressCountDAO::class.java)
-        val pressDAO = jdbi.onDemand(PressDAO::class.java)
-
-        service = ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO, Clock.systemUTC())
-
         alice = contactDAO.createContact("Alice", "+15550000001")
         bob = contactDAO.createContact("Bob", "+15550000002")
         carol = contactDAO.createContact("Carol", "+15550000003") // no presses — always excluded
@@ -101,5 +102,47 @@ class ContactPressStatsServiceIntegrationTest(private val jdbi: Jdbi) {
             val names = service.pressStats(range, ZoneOffset.UTC).map { it.contact.name }
             assertThat(names).doesNotContain("Carol")
         }
+    }
+
+    // --- Day boundaries ---
+
+    @Test
+    fun `TODAY covers midnight to midnight in New York`() {
+        val dana = contactDAO.createContact("Dana", "+15550000004")
+        press(dana, "2026-12-13T23:59", times = 3)
+        press(dana, "2026-12-14T12:00", times = 10)
+
+        assertThat(countAt("2026-12-14T18:59", TimeRange.TODAY, dana)).isEqualTo(10)
+        assertThat(countAt("2026-12-14T19:01", TimeRange.TODAY, dana)).isEqualTo(10)
+        assertThat(countAt("2026-12-15T00:00", TimeRange.TODAY, dana)).isEqualTo(0)
+    }
+
+    @Test
+    fun `longer ranges include yesterday before it is materialized, and count it once after`() {
+        val dana = contactDAO.createContact("Dana", "+15550000004")
+        press(dana, "2026-12-07T23:59", times = 50) // just before the range: 7 days including today
+        press(dana, "2026-12-08T00:00", times = 1)
+        press(dana, "2026-12-13T12:00", times = 100)
+        press(dana, "2026-12-14T12:00", times = 10)
+        contactPressCountDAO.upsert(ContactPressCount(dana.id, LocalDate.parse("2026-12-08"), 51))
+        contactPressCountDAO.upsert(ContactPressCount(dana.id, LocalDate.parse("2026-12-13"), 100))
+
+        assertThat(countAt("2026-12-14T18:59", TimeRange.LAST_7_DAYS, dana)).isEqualTo(111)
+        assertThat(countAt("2026-12-14T19:01", TimeRange.LAST_7_DAYS, dana)).isEqualTo(111)
+
+        contactPressCountDAO.upsert(ContactPressCount(dana.id, LocalDate.parse("2026-12-14"), 10))
+        assertThat(countAt("2026-12-14T19:01", TimeRange.LAST_7_DAYS, dana)).isEqualTo(111)
+    }
+
+    private fun newYorkInstant(localTime: String): Instant =
+        LocalDateTime.parse(localTime).atZone(newYork).toInstant()
+
+    private fun press(contact: Contact, localTime: String, times: Int) =
+        repeat(times) { pressDAO.createPressAtTime("remote", contact.id, newYorkInstant(localTime)) }
+
+    private fun countAt(localTime: String, range: TimeRange, contact: Contact): Long {
+        val clock = Clock.fixed(newYorkInstant(localTime), ZoneOffset.UTC)
+        return ContactPressStatsService(contactDAO, contactPressCountDAO, pressDAO, clock)
+            .pressStats(range, newYork).find { it.contact.id == contact.id }?.count ?: 0L
     }
 }
