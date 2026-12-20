@@ -13,6 +13,7 @@ import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -48,6 +49,13 @@ class Presser constructor(
 ) {
 
     private val logger = LoggerFactory.getLogger(Presser::class.java)
+
+    /**
+     * The background insert of the press this presser is holding, completing with the press id. Set by
+     * [sh.zachwal.button.presshistory.PressHistoryObserver] on press and cleared on release or disconnect.
+     */
+    @Volatile
+    var openPress: Deferred<Int>? = null
 
     // uses two coroutines, one to accept incoming & one to send outgoing
     private val scope = CoroutineScope(dispatcher)
