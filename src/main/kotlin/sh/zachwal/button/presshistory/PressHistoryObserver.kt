@@ -43,7 +43,6 @@ class PressHistoryObserver @Inject constructor(
     // run with supervisor to prevent one failure from blocking future attempts
     private val scope = CoroutineScope(threadPool.asCoroutineDispatcher() + SupervisorJob())
 
-    // Id of the press each presser is holding; completes when the press's background insert returns
     private val openPressIds = ConcurrentHashMap<Presser, Deferred<Int>>()
 
     override suspend fun pressed(presser: Presser) {
