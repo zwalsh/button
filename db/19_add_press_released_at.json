@@ -1,0 +1,26 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "19_add_press_released_at",
+        "author": "zach",
+        "changes": [
+          {
+            "addColumn": {
+              "tableName": "press",
+              "columns": [
+                {
+                  "column": {
+                    "name": "released_at",
+                    "type": "timestamp with time zone",
+                    "remarks": "When the press ended (release or disconnect). NULL means still open, or the release was lost (e.g. crash, or any press before this column existed)."
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

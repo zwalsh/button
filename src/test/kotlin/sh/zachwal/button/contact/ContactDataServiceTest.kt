@@ -33,6 +33,7 @@ class ContactDataServiceTest {
     @Test
     fun `writes returned press data to an output stream`() {
         val press = Press(
+            id = 1,
             time = Instant.parse("2021-01-01T00:00:00Z"),
             remote = "1.1.1.1",
             contactId = 1,

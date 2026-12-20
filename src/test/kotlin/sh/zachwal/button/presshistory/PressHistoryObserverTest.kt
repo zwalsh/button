@@ -31,7 +31,7 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPress(any(), any()) } answers {
             // createPress blocks until the latch counts down, or for 100ms
             succeeded = latch.await(1000, MILLISECONDS)
-            Press(Instant.now(), firstArg(), secondArg())
+            Press(1, Instant.now(), firstArg(), secondArg())
         }
 
         runBlocking {
@@ -51,7 +51,7 @@ internal class PressHistoryObserverTest {
         val remoteHost = "192.168.0.1"
         every { presser.remoteHost } returns remoteHost
         every { presser.contact } returns null
-        every { pressDAO.createPress(any(), any()) } returns Press(Instant.now(), "", 1)
+        every { pressDAO.createPress(any(), any()) } returns Press(1, Instant.now(), "", 1)
 
         runBlocking {
             observer.pressed(presser)
@@ -68,7 +68,7 @@ internal class PressHistoryObserverTest {
         val remoteHost = "192.168.0.1"
         every { presser.remoteHost } returns remoteHost
         every { presser.contact } returns contact(id = 10)
-        every { pressDAO.createPress(any(), any()) } returns Press(Instant.now(), "", 1)
+        every { pressDAO.createPress(any(), any()) } returns Press(1, Instant.now(), "", 1)
 
         runBlocking {
             observer.pressed(presser)
@@ -87,7 +87,7 @@ internal class PressHistoryObserverTest {
         every { presser.contact } returns null
         every { pressDAO.createPress(any(), any()) } throws
             Exception("Oops!") andThen
-            Press(Instant.now(), "", 1)
+            Press(1, Instant.now(), "", 1)
 
         runBlocking {
             // first will fail

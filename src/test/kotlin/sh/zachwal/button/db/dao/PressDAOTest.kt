@@ -79,4 +79,42 @@ class PressDAOTest(private val jdbi: Jdbi) {
 
         assertThat(counts).isEmpty()
     }
+
+    @Test
+    fun `new presses are open with no releasedAt`() {
+        val press = pressDAO.createPress("remote", null)
+
+        assertThat(press.id).isGreaterThan(0)
+        assertThat(press.releasedAt).isNull()
+    }
+
+    @Test
+    fun `markReleased sets releasedAt`() {
+        val contact = contactDAO.createContact("Carol", "+15550000005")
+        val press = pressDAO.createPress("remote", contact.id)
+        val releasedAt = press.time.plusMillis(1500)
+
+        assertThat(pressDAO.markReleased(press.id, releasedAt)).isTrue()
+
+        val stored = pressDAO.allPressesForContact(contact.id).toList().single()
+        assertThat(stored.releasedAt).isEqualTo(releasedAt)
+    }
+
+    @Test
+    fun `markReleased does not overwrite an existing releasedAt`() {
+        val contact = contactDAO.createContact("Dave", "+15550000006")
+        val press = pressDAO.createPress("remote", contact.id)
+        val first = press.time.plusSeconds(1)
+
+        assertThat(pressDAO.markReleased(press.id, first)).isTrue()
+        assertThat(pressDAO.markReleased(press.id, first.plusSeconds(5))).isFalse()
+
+        val stored = pressDAO.allPressesForContact(contact.id).toList().single()
+        assertThat(stored.releasedAt).isEqualTo(first)
+    }
+
+    @Test
+    fun `markReleased returns false for unknown press`() {
+        assertThat(pressDAO.markReleased(-1, Instant.now())).isFalse()
+    }
 }
