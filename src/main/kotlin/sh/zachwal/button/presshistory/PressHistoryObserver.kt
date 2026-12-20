@@ -4,6 +4,7 @@ import com.google.common.util.concurrent.ThreadFactoryBuilder
 import com.google.inject.Inject
 import com.google.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -13,6 +14,7 @@ import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.presser.PresserObserver
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -41,6 +43,9 @@ class PressHistoryObserver @Inject constructor(
     // run with supervisor to prevent one failure from blocking future attempts
     private val scope = CoroutineScope(threadPool.asCoroutineDispatcher() + SupervisorJob())
 
+    // Id of the press each presser is holding; completes when the press's background insert returns
+    private val openPressIds = ConcurrentHashMap<Presser, Deferred<Int>>()
+
     override suspend fun pressed(presser: Presser) {
         // Press & release times are server-controlled rather than db-controlled because the writes happen async
         // via a queue in order to not block the caller.
@@ -54,7 +59,7 @@ class PressHistoryObserver @Inject constructor(
                 throw e
             }
         }
-        presser.trackOpenPress(id)
+        openPressIds[presser] = id
     }
 
     override suspend fun released(presser: Presser) {
@@ -67,7 +72,7 @@ class PressHistoryObserver @Inject constructor(
 
     private fun closeOpenPress(presser: Presser) {
         val releasedAt = Instant.now()
-        val pendingId = presser.takeOpenPressId() ?: return
+        val pendingId = openPressIds.remove(presser) ?: return
         scope.launch {
             val id = try {
                 pendingId.await()

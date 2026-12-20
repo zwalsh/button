@@ -16,7 +16,6 @@ import sh.zachwal.button.presser.Presser
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.MILLISECONDS
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 internal class PressHistoryObserverTest {
@@ -123,7 +122,6 @@ internal class PressHistoryObserverTest {
         verify(timeout = 1000) {
             pressDAO.markReleased(42, match { !it.isBefore(before) && !it.isAfter(after) })
         }
-        assertNull(presser.takeOpenPressId())
     }
 
     @Test
