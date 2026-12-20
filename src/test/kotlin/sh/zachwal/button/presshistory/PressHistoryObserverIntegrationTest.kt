@@ -1,10 +1,10 @@
 package sh.zachwal.button.presshistory
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
-import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.jdbi.v3.core.Jdbi
 import org.junit.jupiter.api.BeforeEach
@@ -36,14 +36,24 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
         contactDAO = jdbi.onDemand(ContactDAO::class.java)
     }
 
-    private fun presser(contact: Contact): Presser {
-        val presser = mockk<Presser>()
-        every { presser.remoteHost } returns "127.0.0.1"
-        every { presser.contact } returns contact
-        var openPress: Deferred<Int>? = null
-        every { presser.openPress } answers { openPress }
-        every { presser.openPress = any() } answers { openPress = firstArg() }
-        return presser
+    // Only the WebSocket session is mocked; the observer is called directly, as Presser would on each message
+    private fun presser(contact: Contact, observer: PressHistoryObserver) = Presser(
+        socketSession = mockk(relaxed = true),
+        observer = observer,
+        remoteHost = "127.0.0.1",
+        contact = contact,
+        name = contact.name,
+        objectMapper = ObjectMapper(),
+        dispatcher = Dispatchers.IO,
+    )
+
+    private fun waitForPress(contact: Contact) {
+        val deadline = System.currentTimeMillis() + 5000
+        while (System.currentTimeMillis() < deadline) {
+            if (pressDAO.allPressesForContact(contact.id).toList().isNotEmpty()) return
+            Thread.sleep(10)
+        }
+        throw AssertionError("Press for contact ${contact.id} was never inserted")
     }
 
     private fun awaitReleased(contact: Contact): Press {
@@ -62,11 +72,12 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
     @Test
     fun `press then release records the release time`() {
         val contact = contactDAO.createContact("Erin", "+15550000101")
-        val presser = presser(contact)
         val observer = PressHistoryObserver(pressDAO)
+        val presser = presser(contact, observer)
 
         runBlocking { observer.pressed(presser) }
-        runBlocking { presser.openPress!!.await() }
+        // let the insert finish first
+        waitForPress(contact)
         val before = Instant.now()
         runBlocking { observer.released(presser) }
         val after = Instant.now()
@@ -82,7 +93,6 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
     @Test
     fun `release before the insert returns still records the release time`() {
         val contact = contactDAO.createContact("Frank", "+15550000102")
-        val presser = presser(contact)
         val insertStarted = CountDownLatch(1)
         val finishInsert = CountDownLatch(1)
         val slowInsertDAO = object : PressDAO by pressDAO {
@@ -93,6 +103,7 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
             }
         }
         val observer = PressHistoryObserver(slowInsertDAO)
+        val presser = presser(contact, observer)
 
         val beforePress = Instant.now()
         runBlocking { observer.pressed(presser) }

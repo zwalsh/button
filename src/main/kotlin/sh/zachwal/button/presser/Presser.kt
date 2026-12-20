@@ -50,12 +50,9 @@ class Presser constructor(
 
     private val logger = LoggerFactory.getLogger(Presser::class.java)
 
-    /**
-     * The background insert of the press this presser is holding, completing with the press id. Set by
-     * [sh.zachwal.button.presshistory.PressHistoryObserver] on press and cleared on release or disconnect.
-     */
+    // Id of the press this presser is holding; completes when the press's background insert returns
     @Volatile
-    var openPress: Deferred<Int>? = null
+    private var openPressId: Deferred<Int>? = null
 
     // uses two coroutines, one to accept incoming & one to send outgoing
     private val scope = CoroutineScope(dispatcher)
@@ -147,6 +144,22 @@ class Presser constructor(
 
     suspend fun sendDailyStats(stats: DailyStats) {
         dropOldestChannel.send(stats)
+    }
+
+    /**
+     * Records the press this presser just started. [id] completes with the press id when its insert returns.
+     */
+    fun trackOpenPress(id: Deferred<Int>) {
+        openPressId = id
+    }
+
+    /**
+     * Takes the open press, clearing it so it is only closed once. Returns null if there is no open press.
+     */
+    fun takeOpenPressId(): Deferred<Int>? {
+        val id = openPressId
+        openPressId = null
+        return id
     }
 
     fun name(): String = name

@@ -1,11 +1,11 @@
 package sh.zachwal.button.presshistory
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import sh.zachwal.button.db.dao.PressDAO
@@ -24,19 +24,15 @@ internal class PressHistoryObserverTest {
     private val pressDAO = mockk<PressDAO>()
     private val observer = PressHistoryObserver(pressDAO)
 
-    private fun presser(remoteHost: String = "127.0.0.1", contact: Contact? = null): Presser {
-        val presser = mockk<Presser>()
-        every { presser.remoteHost } returns remoteHost
-        every { presser.contact } returns contact
-        var openPress: Deferred<Int>? = null
-        every { presser.openPress } answers { openPress }
-        every { presser.openPress = any() } answers { openPress = firstArg() }
-        return presser
-    }
-
-    private fun awaitInsert(presser: Presser): Int = runBlocking {
-        withTimeout(1000) { presser.openPress!!.await() }
-    }
+    private fun presser(remoteHost: String = "127.0.0.1", contact: Contact? = null) = Presser(
+        socketSession = mockk(relaxed = true),
+        observer = observer,
+        remoteHost = remoteHost,
+        contact = contact,
+        name = "presser",
+        objectMapper = ObjectMapper(),
+        dispatcher = Dispatchers.IO,
+    )
 
     @Test
     @Disabled // flaky
@@ -120,7 +116,6 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
-        awaitInsert(presser)
         val before = Instant.now()
         runBlocking { observer.released(presser) }
         val after = Instant.now()
@@ -128,7 +123,7 @@ internal class PressHistoryObserverTest {
         verify(timeout = 1000) {
             pressDAO.markReleased(42, match { !it.isBefore(before) && !it.isAfter(after) })
         }
-        assertNull(presser.openPress)
+        assertNull(presser.takeOpenPressId())
     }
 
     @Test
@@ -138,7 +133,6 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
-        awaitInsert(presser)
         runBlocking { observer.disconnected(presser) }
 
         verify(timeout = 1000) { pressDAO.markReleased(42, any()) }
@@ -151,7 +145,6 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
-        awaitInsert(presser)
         runBlocking {
             observer.released(presser)
             observer.disconnected(presser)
@@ -171,10 +164,8 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
-        awaitInsert(presser)
         runBlocking { observer.released(presser) }
         runBlocking { observer.pressed(presser) }
-        awaitInsert(presser)
         runBlocking { observer.released(presser) }
 
         verify(timeout = 1000) {
@@ -257,11 +248,32 @@ internal class PressHistoryObserverTest {
             observer.released(presser)
             observer.pressed(presser)
         }
-        awaitInsert(presser)
         runBlocking { observer.released(presser) }
 
         verify(timeout = 1000) { pressDAO.markReleased(2, any()) }
         Thread.sleep(100)
         verify(exactly = 1) { pressDAO.markReleased(any(), any()) }
+    }
+
+    @Test
+    fun `a press right after a release does not get the release`() {
+        val presser = presser()
+        val finishFirstInsert = CountDownLatch(1)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            finishFirstInsert.await(1000, MILLISECONDS)
+            Press(1, Instant.now(), "", null)
+        } andThen Press(2, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking {
+            observer.pressed(presser)
+            observer.released(presser)
+            observer.pressed(presser)
+        }
+        finishFirstInsert.countDown()
+
+        verify(timeout = 1000) { pressDAO.markReleased(1, any()) }
+        Thread.sleep(100)
+        verify(exactly = 0) { pressDAO.markReleased(2, any()) }
     }
 }
