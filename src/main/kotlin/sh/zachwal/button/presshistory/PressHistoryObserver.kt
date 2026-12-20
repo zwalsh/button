@@ -42,12 +42,13 @@ class PressHistoryObserver @Inject constructor(
     private val scope = CoroutineScope(threadPool.asCoroutineDispatcher() + SupervisorJob())
 
     override suspend fun pressed(presser: Presser) {
+        // captured here, not by the insert, so a slow insert can't put the press after its release
+        val pressedAt = Instant.now()
         // Create the press in the background - don't block the caller
         presser.openPress = scope.async {
             try {
-                pressDAO.createPress(presser.remoteHost, presser.contact?.id).id
+                pressDAO.createPressAtTime(presser.remoteHost, presser.contact?.id, pressedAt).id
             } catch (e: Exception) {
-                // log here: an async failure is only seen by whoever awaits it, which may be no one
                 logger.error("Failed to create press for ${presser.remoteHost}", e)
                 throw e
             }
@@ -65,14 +66,13 @@ class PressHistoryObserver @Inject constructor(
     private fun closeOpenPress(presser: Presser) {
         val releasedAt = Instant.now()
         val insert = presser.openPress ?: return
-        // Clear it so a release followed by a disconnect only closes the press once
+        // so release + disconnect only closes it once
         presser.openPress = null
         scope.launch {
-            // Waits if the insert hasn't returned yet, then applies the time captured above
             val id = try {
                 insert.await()
             } catch (e: Exception) {
-                return@launch // insert failed and was logged; there's no row to close
+                return@launch // already logged
             }
             if (!pressDAO.markReleased(id, releasedAt)) {
                 logger.warn("Press $id was already released or doesn't exist")

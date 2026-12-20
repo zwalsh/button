@@ -44,8 +44,8 @@ internal class PressHistoryObserverTest {
         val presser = presser(remoteHost = "127.0.0.1")
         val latch = CountDownLatch(1)
         var succeeded = false
-        every { pressDAO.createPress(any(), any()) } answers {
-            // createPress blocks until the latch counts down, or for 100ms
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            // createPressAtTime blocks until the latch counts down, or for 100ms
             succeeded = latch.await(1000, MILLISECONDS)
             Press(1, Instant.now(), firstArg(), secondArg())
         }
@@ -56,7 +56,7 @@ internal class PressHistoryObserverTest {
         latch.countDown()
 
         verify(timeout = 1000) {
-            pressDAO.createPress(any(), any())
+            pressDAO.createPressAtTime(any(), any(), any())
         }
         assertTrue(succeeded)
     }
@@ -65,14 +65,14 @@ internal class PressHistoryObserverTest {
     fun `uses the remote host of the presser as the ip`() {
         val remoteHost = "192.168.0.1"
         val presser = presser(remoteHost = remoteHost)
-        every { pressDAO.createPress(any(), any()) } returns Press(1, Instant.now(), "", 1)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(1, Instant.now(), "", 1)
 
         runBlocking {
             observer.pressed(presser)
         }
 
         verify(timeout = 100) {
-            pressDAO.createPress(remoteHost, null)
+            pressDAO.createPressAtTime(remoteHost, null, any())
         }
     }
 
@@ -80,14 +80,14 @@ internal class PressHistoryObserverTest {
     fun `uses the contact id of the presser on the press`() {
         val remoteHost = "192.168.0.1"
         val presser = presser(remoteHost = remoteHost, contact = contact(id = 10))
-        every { pressDAO.createPress(any(), any()) } returns Press(1, Instant.now(), "", 1)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(1, Instant.now(), "", 1)
 
         runBlocking {
             observer.pressed(presser)
         }
 
         verify(timeout = 100) {
-            pressDAO.createPress(remoteHost, 10)
+            pressDAO.createPressAtTime(remoteHost, 10, any())
         }
     }
 
@@ -95,7 +95,7 @@ internal class PressHistoryObserverTest {
     fun `one failed create will not prevent others`() {
         val remoteHost = "192.168.0.1"
         val presser = presser(remoteHost = remoteHost)
-        every { pressDAO.createPress(any(), any()) } throws
+        every { pressDAO.createPressAtTime(any(), any(), any()) } throws
             Exception("Oops!") andThen
             Press(1, Instant.now(), "", 1)
 
@@ -109,14 +109,14 @@ internal class PressHistoryObserverTest {
         }
 
         verify(timeout = 100, exactly = 3) {
-            pressDAO.createPress(remoteHost, null)
+            pressDAO.createPressAtTime(remoteHost, null, any())
         }
     }
 
     @Test
     fun `release marks the press released`() {
         val presser = presser()
-        every { pressDAO.createPress(any(), any()) } returns Press(42, Instant.now(), "", null)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
@@ -134,7 +134,7 @@ internal class PressHistoryObserverTest {
     @Test
     fun `disconnect marks the press released`() {
         val presser = presser()
-        every { pressDAO.createPress(any(), any()) } returns Press(42, Instant.now(), "", null)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
@@ -147,7 +147,7 @@ internal class PressHistoryObserverTest {
     @Test
     fun `release followed by disconnect closes the press once`() {
         val presser = presser()
-        every { pressDAO.createPress(any(), any()) } returns Press(42, Instant.now(), "", null)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking { observer.pressed(presser) }
@@ -165,7 +165,7 @@ internal class PressHistoryObserverTest {
     @Test
     fun `each press is closed with its own id`() {
         val presser = presser()
-        every { pressDAO.createPress(any(), any()) } returns
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns
             Press(1, Instant.now(), "", null) andThen
             Press(2, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
@@ -198,7 +198,7 @@ internal class PressHistoryObserverTest {
         val presser = presser()
         val insertStarted = CountDownLatch(1)
         val finishInsert = CountDownLatch(1)
-        every { pressDAO.createPress(any(), any()) } answers {
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
             insertStarted.countDown()
             finishInsert.await(1000, MILLISECONDS)
             Press(42, Instant.now(), "", null)
@@ -225,7 +225,7 @@ internal class PressHistoryObserverTest {
     fun `a late insert is not closed by a later disconnect`() {
         val presser = presser()
         val finishFirstInsert = CountDownLatch(1)
-        every { pressDAO.createPress(any(), any()) } answers {
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
             finishFirstInsert.await(1000, MILLISECONDS)
             Press(1, Instant.now(), "", null)
         } andThen Press(2, Instant.now(), "", null)
@@ -247,7 +247,7 @@ internal class PressHistoryObserverTest {
     @Test
     fun `a failed insert is not closed and does not block later presses`() {
         val presser = presser()
-        every { pressDAO.createPress(any(), any()) } throws
+        every { pressDAO.createPressAtTime(any(), any(), any()) } throws
             Exception("Oops!") andThen
             Press(2, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
