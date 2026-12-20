@@ -3,6 +3,7 @@ package sh.zachwal.button.db.dao
 import org.jdbi.v3.sqlobject.config.KeyColumn
 import org.jdbi.v3.sqlobject.config.ValueColumn
 import org.jdbi.v3.sqlobject.statement.SqlQuery
+import org.jdbi.v3.sqlobject.statement.SqlUpdate
 import sh.zachwal.button.db.jdbi.Press
 import sh.zachwal.button.db.jdbi.RecentPressCount
 import java.sql.Timestamp
@@ -27,6 +28,18 @@ interface PressDAO {
         """
     )
     fun createPressAtTime(remote: String, contactId: Int?, time: Instant): Press
+
+    /**
+     * Records when a press ended. Only sets released_at the first time (a release followed by a
+     * disconnect won't overwrite it). Returns false if the press doesn't exist or was already released.
+     */
+    @SqlUpdate(
+        """
+            update public.press set released_at = :releasedAt
+            where id = :id and released_at is null
+        """
+    )
+    fun markReleased(id: Int, releasedAt: Instant): Boolean
 
     @SqlQuery(
         "select count(*) from public.press where time > ?"

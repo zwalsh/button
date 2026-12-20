@@ -89,6 +89,11 @@
       "include": {
         "file": "18_add_verified.json"
       }
+    },
+    {
+      "include": {
+        "file": "19_add_press_released_at.json"
+      }
     }
   ]
 }

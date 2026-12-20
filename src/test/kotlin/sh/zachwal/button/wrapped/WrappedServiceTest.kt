@@ -46,9 +46,9 @@ class WrappedServiceTest {
     @Test
     fun `includes count of presses`() {
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(Instant.now(), "", 1),
-            Press(Instant.now(), "", 1),
-            Press(Instant.now(), "", 1)
+            Press(1, Instant.now(), "", 1),
+            Press(1, Instant.now(), "", 1),
+            Press(1, Instant.now(), "", 1)
         )
 
         val wrapped = service.wrapped(2023, "1")
@@ -60,7 +60,7 @@ class WrappedServiceTest {
     fun `includes favorite day with count`() {
         val sundayNoon = Instant.parse("2023-12-10T12:00:00Z")
         val sundayOne = sundayNoon.plus(1, ChronoUnit.HOURS)
-        val p1 = Press(time = sundayNoon, "", 1)
+        val p1 = Press(1, time = sundayNoon, "", 1)
         val p2 = p1.copy(time = sundayOne)
         val p3 = p2.copy(time = sundayOne.plus(1, ChronoUnit.DAYS))
         val p4 = p2.copy(time = sundayOne.plus(2, ChronoUnit.DAYS))
@@ -84,7 +84,7 @@ class WrappedServiceTest {
         )
 
         val sundayOne = sundayNoon.plus(1, ChronoUnit.HOURS)
-        val p1 = Press(time = sundayNoon, "", 1)
+        val p1 = Press(1, time = sundayNoon, "", 1)
         val p2 = p1.copy(time = sundayOne)
         val p3 = p1.copy(time = sundayNoon.plus(1, ChronoUnit.DAYS))
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(p1, p2, p3)
@@ -100,7 +100,7 @@ class WrappedServiceTest {
         val midnight = Instant.from(
             DateTimeFormatter.ISO_ZONED_DATE_TIME.parse("2023-12-10T00:00:00-05:00")
         )
-        val p1 = Press(time = midnight, "", 1)
+        val p1 = Press(1, time = midnight, "", 1)
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(p1)
 
         val wrapped = service.wrapped(2023, "1")
@@ -113,7 +113,7 @@ class WrappedServiceTest {
         val midnight = Instant.from(
             DateTimeFormatter.ISO_ZONED_DATE_TIME.parse("2023-12-10T23:00:00-05:00")
         )
-        val p1 = Press(time = midnight, "", 1)
+        val p1 = Press(1, time = midnight, "", 1)
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(p1)
 
         val wrapped = service.wrapped(2023, "1")
@@ -124,7 +124,7 @@ class WrappedServiceTest {
     @Test
     fun `includes contact name`() {
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(Instant.now(), "", 1),
+            Press(1, Instant.now(), "", 1),
         )
 
         val wrapped = service.wrapped(2023, "1")
@@ -135,7 +135,7 @@ class WrappedServiceTest {
     @Test
     fun `caches wrapped ranks`() {
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(Instant.now(), "", 1),
+            Press(1, Instant.now(), "", 1),
         )
 
         service.wrapped(2023, "1")
@@ -147,7 +147,7 @@ class WrappedServiceTest {
     @Test
     fun `caches wrapped`() {
         every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(Instant.now(), "", 1),
+            Press(1, Instant.now(), "", 1),
         )
 
         service.wrapped(2023, "1")
