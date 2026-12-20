@@ -17,6 +17,8 @@ import java.time.Instant
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.MILLISECONDS
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 internal class PressHistoryObserverTest {
 
@@ -273,5 +275,129 @@ internal class PressHistoryObserverTest {
         verify(timeout = 1000) { pressDAO.markReleased(1, any()) }
         Thread.sleep(100)
         verify(exactly = 0) { pressDAO.markReleased(2, any()) }
+    }
+
+    @Test
+    fun `shutdown closes an open press at the shutdown time`() {
+        val presser = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking { observer.pressed(presser) }
+        val before = Instant.now()
+        observer.shutDown(1.seconds)
+        val after = Instant.now()
+
+        verify(exactly = 1) {
+            pressDAO.markReleased(42, match { !it.isBefore(before) && !it.isAfter(after) })
+        }
+    }
+
+    @Test
+    fun `shutdown does not close a press that was already released`() {
+        val presser = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking {
+            observer.pressed(presser)
+            observer.released(presser)
+        }
+        observer.shutDown(1.seconds)
+
+        verify(exactly = 1) { pressDAO.markReleased(any(), any()) }
+    }
+
+    @Test
+    fun `shutdown finishes a release that is still waiting on its insert`() {
+        val presser = presser()
+        val finishInsert = CountDownLatch(1)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            finishInsert.await(1000, MILLISECONDS)
+            Press(42, Instant.now(), "", null)
+        }
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking { observer.pressed(presser) }
+        val before = Instant.now()
+        runBlocking { observer.released(presser) }
+        val after = Instant.now()
+        Thread {
+            Thread.sleep(50)
+            finishInsert.countDown()
+        }.start()
+        observer.shutDown(1.seconds)
+
+        verify(exactly = 1) {
+            pressDAO.markReleased(42, match { !it.isBefore(before) && !it.isAfter(after) })
+        }
+    }
+
+    @Test
+    fun `a release after shutdown does not close the press again`() {
+        val presser = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking { observer.pressed(presser) }
+        observer.shutDown(1.seconds)
+        runBlocking { observer.released(presser) }
+
+        verify(exactly = 1) { pressDAO.markReleased(any(), any()) }
+    }
+
+    @Test
+    fun `a press after shutdown is not recorded`() {
+        observer.shutDown(1.seconds)
+
+        runBlocking { observer.pressed(presser()) }
+
+        verify(exactly = 0) { pressDAO.createPressAtTime(any(), any(), any()) }
+    }
+
+    @Test
+    fun `shutdown does not close a press whose insert has not returned`() {
+        val presser = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            Thread.sleep(1000)
+            Press(42, Instant.now(), "", null)
+        }
+
+        runBlocking { observer.pressed(presser) }
+        observer.shutDown(50.milliseconds)
+
+        verify(exactly = 0) { pressDAO.markReleased(any(), any()) }
+    }
+
+    @Test
+    fun `shutdown skips a press whose insert failed`() {
+        val presser = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } throws Exception("Oops!")
+
+        runBlocking { observer.pressed(presser) }
+        observer.shutDown(1.seconds)
+
+        verify(exactly = 0) { pressDAO.markReleased(any(), any()) }
+    }
+
+    @Test
+    fun `a failed close at shutdown does not stop the others`() {
+        val first = presser()
+        val second = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } returns
+            Press(1, Instant.now(), "", null) andThen
+            Press(2, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } throws Exception("Oops!")
+
+        runBlocking {
+            observer.pressed(first)
+            observer.pressed(second)
+        }
+        observer.shutDown(1.seconds)
+
+        verify(exactly = 1) {
+            pressDAO.markReleased(1, any())
+            pressDAO.markReleased(2, any())
+        }
     }
 }
