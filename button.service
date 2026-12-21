@@ -8,6 +8,8 @@ ExecStart=/home/button/releases/current/button/bin/button
 User=button
 Group=button
 EnvironmentFile=/home/button/button.env
+Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
