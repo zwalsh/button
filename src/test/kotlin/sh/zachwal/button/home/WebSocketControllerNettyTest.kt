@@ -19,6 +19,7 @@ import io.ktor.server.sessions.Sessions
 import io.ktor.server.sessions.cookie
 import io.ktor.websocket.CloseReason
 import io.ktor.websocket.Frame
+import io.ktor.websocket.close
 import io.ktor.websocket.readText
 import io.ktor.websocket.send
 import io.mockk.every
@@ -27,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -113,6 +115,32 @@ class WebSocketControllerNettyTest {
         assertThat(events.receive()).isEqualTo("pressed")
         send("""{"type":"PressStateChanged","state":"RELEASED"}""")
         assertThat(events.receive()).isEqualTo("released")
+    }
+
+    @Test
+    fun `client closing while pressing is reported once and the close is acknowledged`() = onSocket {
+        send("""{"type":"PressStateChanged","state":"PRESSING"}""")
+        assertThat(events.receive()).isEqualTo("pressed")
+
+        close(CloseReason(CloseReason.Codes.NORMAL, "bye"))
+
+        assertThat(events.receive()).isEqualTo("disconnected")
+        assertThat(awaitClose()?.knownReason).isEqualTo(CloseReason.Codes.NORMAL)
+        assertThat(withTimeoutOrNull(500) { events.receive() }).isNull()
+    }
+
+    @Test
+    fun `client dropping the connection without a close frame is reported`() {
+        Socket("127.0.0.1", port).use { socket ->
+            socket.getOutputStream().write(
+                (
+                    "GET /socket HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                ).toByteArray()
+            )
+            assertThat(socket.getInputStream().read()).isEqualTo('H'.code)
+        }
+        runBlocking { withTimeout(10_000) { assertThat(events.receive()).isEqualTo("disconnected") } }
     }
 
     @Test
