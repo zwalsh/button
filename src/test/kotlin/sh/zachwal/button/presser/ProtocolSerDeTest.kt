@@ -5,10 +5,12 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import org.junit.jupiter.api.Test
+import sh.zachwal.button.guice.JacksonModule
 import sh.zachwal.button.presser.protocol.client.ClientMessage
 import sh.zachwal.button.presser.protocol.client.PressState
 import sh.zachwal.button.presser.protocol.client.PressStateChanged
 import sh.zachwal.button.presser.protocol.server.CurrentCount
+import sh.zachwal.button.presser.protocol.server.DailyStats
 import sh.zachwal.button.presser.protocol.server.PersonPressing
 import sh.zachwal.button.presser.protocol.server.PersonReleased
 import sh.zachwal.button.presser.protocol.server.ServerMessage
@@ -59,5 +61,21 @@ internal class ProtocolSerDeTest {
         val parsed = mapper.readValue<ServerMessage>(json)
         assertTrue(parsed is PersonReleased)
         assertEquals("Alice", (parsed as PersonReleased).displayName)
+    }
+
+    @Test
+    fun `wire format matches what the frontend expects`() {
+        val productionMapper = JacksonModule().objectMapper()
+        val stats = DailyStats(uniquePressers = 1, peakConcurrent = 2, totalPresses = 3)
+        val expected = mapOf(
+            CurrentCount(5) to """{"type":"CurrentCount","count":5}""",
+            PersonPressing("Alice") to """{"type":"PersonPressing","displayName":"Alice"}""",
+            PersonReleased("Alice") to """{"type":"PersonReleased","displayName":"Alice"}""",
+            stats to """{"type":"DailyStats","uniquePressers":1,"peakConcurrent":2,"totalPresses":3}""",
+        )
+
+        expected.forEach { (message, json) ->
+            assertEquals(productionMapper.readTree(json), productionMapper.valueToTree(message))
+        }
     }
 }

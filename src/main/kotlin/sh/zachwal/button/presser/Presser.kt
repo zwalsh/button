@@ -1,6 +1,6 @@
 package sh.zachwal.button.presser
 
-import com.fasterxml.jackson.core.JsonParseException
+import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.module.kotlin.readValue
 import io.ktor.server.websocket.WebSocketServerSession
@@ -101,10 +101,11 @@ class Presser constructor(
         val text = frame.readText()
         val message = try {
             objectMapper.readValue<ClientMessage>(text)
-        } catch (e: JsonParseException) {
+        } catch (e: JsonProcessingException) {
             logger.error("Client sent unparseable message, disconnecting.", e)
             observer.disconnected(this)
-            socketSession.close(CloseReason(PROTOCOL_ERROR, "Invalid text $text"))
+            // don't echo the client's text: a close reason is limited to 123 bytes
+            socketSession.close(CloseReason(PROTOCOL_ERROR, "Invalid message"))
             scope.cancel("Client sent unparseable message, disconnecting.", e)
             return
         }

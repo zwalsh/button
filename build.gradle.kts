@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 val ktorVersion = "2.2.4"
 val logbackVersion = "1.2.5"
 val jdbiVersion = "3.14.4"
+val nettyVersion = "4.1.142.Final"
+val jacksonVersion = "2.23.1"
 val testcontainersVersion = "1.21.4"
 
 plugins {
@@ -21,6 +23,11 @@ dependencies {
     // Align versions of all Kotlin components
     implementation(platform("org.jetbrains.kotlin:kotlin-bom"))
     implementation(platform("org.jdbi:jdbi3-bom:$jdbiVersion"))
+
+    // Security: override the older Netty and Jackson versions that Ktor 2 brings in. Ktor 3 makes the Netty pin
+    // unnecessary.
+    implementation(platform("io.netty:netty-bom:$nettyVersion"))
+    implementation(platform("com.fasterxml.jackson:jackson-bom:$jacksonVersion"))
 
     // Use the Kotlin JDK 8 standard library.
     implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8")
@@ -55,7 +62,7 @@ dependencies {
 
     // database
     implementation("com.zaxxer:HikariCP:3.4.5")
-    implementation("org.postgresql:postgresql:42.7.10")
+    implementation("org.postgresql:postgresql:42.7.15")
     implementation("org.jdbi:jdbi3-core")
     implementation("org.jdbi:jdbi3-kotlin")
     implementation("org.jdbi:jdbi3-postgres")
@@ -93,7 +100,7 @@ dependencies {
     testImplementation("org.testcontainers:postgresql:$testcontainersVersion")
     testImplementation("org.liquibase:liquibase-core:4.27.0")
     testImplementation("org.jdbi:jdbi3-jackson2:$jdbiVersion")
-    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.13.5")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind")
 }
 
 application {
