@@ -49,7 +49,7 @@ class Presser constructor(
 
     private val logger = LoggerFactory.getLogger(Presser::class.java)
 
-    // uses two coroutines, one to accept incoming & one to send outgoing
+    // uses three coroutines: one to accept incoming & one to send from each outgoing channel
     private val scope = CoroutineScope(dispatcher)
 
     // high-volume messages where we drop new arrivals if the buffer fills
@@ -65,19 +65,20 @@ class Presser constructor(
                 handleIncomingFrame(frame)
             }
         }
-        val outgoingDropLatest = scope.launch {
+        scope.launch {
             for (message in dropLatestChannel) {
                 sendServerMessage(message)
             }
         }
-        val outgoingDropOldest = scope.launch {
+        scope.launch {
             for (message in dropOldestChannel) {
                 sendServerMessage(message)
             }
         }
+        // The incoming loop ends when the client closes or drops. The outgoing loops never end on their own, so stop them;
+        // otherwise the socket never finishes closing and a client that left mid-press still counts as pressing.
         incoming.join()
-        outgoingDropLatest.join()
-        outgoingDropOldest.join()
+        scope.cancel()
         observer.disconnected(this)
     }
 
