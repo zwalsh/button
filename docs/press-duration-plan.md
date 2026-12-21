@@ -2,18 +2,18 @@
 
 Goal: track total press time alongside press count, show today's total as a live timer in the UI, and add it to Wrapped for 2027.
 
-Next up: review and merge the 1b/1c PR, then start 2 (JVM shutdown).
+Next up: 3 (startup sweep).
 
 Deadline to keep in mind: Wrapped 2027 needs the full year, so steps 1–3 should be live before 2027-01-01.
 
 ## 1. Basic tracking
 - [x] 1a. Schema and DAO: `press.released_at`, `Press.id`/`releasedAt`, `PressDAO.markReleased` (#135)
-- [x] 1b. Application logic: keep the press id on `Presser` when the press is created; `PressHistoryObserver.released()`/`disconnected()` call `markReleased`
-- [x] 1c. Handle a release that arrives before the async insert has returned an id (wait on the insert, or record the release time and apply it later). `Presser.openPress` holds the insert's `Deferred<Int>`; closing captures the time, then awaits the id
+- [x] 1b. Application logic: keep the press id on `Presser` when the press is created; `PressHistoryObserver.released()`/`disconnected()` call `markReleased` (#136)
+- [x] 1c. Handle a release that arrives before the async insert has returned an id (wait on the insert, or record the release time and apply it later). `Presser` privately holds the insert's `Deferred<Int>` (`trackOpenPress`/`takeOpenPressId`); closing captures the time, then awaits the id. Press time is also captured on the server (`createPressAtTime`) so a slow insert can't land after the release (#136)
 
 ## 2. JVM shutdown
-- [ ] Shutdown hook closes every open press with the shutdown time, before the press-history thread pool stops
-- [ ] Log when the hook starts and finishes (with elapsed time), the number of open presses, and for each one: id, contact id, remote, press time and whether it was closed. Log failures with the exception. Log presses whose insert hadn't returned an id yet, since those can't be closed
+- [x] Shutdown hook closes every open press with the shutdown time, before the press-history thread pool stops. `PressHistoryObserver` tracks open presses in a map (#137); the hook sets a shutting-down flag under a write lock (press/release submit to the pool under the read lock), waits up to 5s for in-flight inserts and releases, then closes the rest itself. Presses arriving after the flag aren't recorded
+- [x] Log when the hook starts and finishes (with elapsed time), the number of open presses, and for each one: id, contact id, remote, press time and whether it was closed. Log failures with the exception. Log presses whose insert hadn't returned an id yet, since those can't be closed
 
 ## 3. Startup sweep
 - [ ] On startup, find presses with NULL `released_at` from the last hour (these were lost to a crash or `kill -9`); systemd restarts the service quickly, so an hour is plenty

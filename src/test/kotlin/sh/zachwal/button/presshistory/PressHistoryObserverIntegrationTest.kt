@@ -20,6 +20,7 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit.MICROS
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Runs [PressHistoryObserver] against a real database to check that the press row ends up with the right
@@ -121,5 +122,22 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
         // the press time is when it was pressed, not when the slow insert ran
         assertThat(press.time).isIn(window(beforePress, afterPress))
         assertThat(press.releasedAt).isAtLeast(press.time)
+    }
+
+    @Test
+    fun `shutdown records the shutdown time for an open press`() {
+        val contact = contactDAO.createContact("Grace", "+15550000103")
+        val observer = PressHistoryObserver(pressDAO)
+        val presser = presser(contact, observer)
+
+        runBlocking { observer.pressed(presser) }
+        val before = Instant.now()
+        observer.shutDown(5.seconds)
+        val after = Instant.now()
+        // the socket closing afterwards must not move released_at
+        runBlocking { observer.disconnected(presser) }
+
+        val press = pressDAO.allPressesForContact(contact.id).toList().single()
+        assertThat(press.releasedAt).isIn(window(before, after))
     }
 }
