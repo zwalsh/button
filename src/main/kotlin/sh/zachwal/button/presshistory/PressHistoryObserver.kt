@@ -20,10 +20,7 @@ import sh.zachwal.button.presser.PresserObserver
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
 import kotlin.concurrent.thread
-import kotlin.concurrent.write
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -47,9 +44,8 @@ class PressHistoryObserver @Inject constructor(
 
     private val openPresses = ConcurrentHashMap<Presser, Deferred<Press>>()
 
-    // Work is submitted to the pool only under the read lock, so nothing is submitted after shutDown sets shuttingDown
-    private val shutdownLock = ReentrantReadWriteLock()
-    private var shuttingDown = false
+    // Work is submitted to the pool only through the gate, so nothing is submitted after shutDown closes it
+    private val gate = ShutdownGate()
 
     init {
         Runtime.getRuntime().addShutdownHook(
@@ -64,11 +60,7 @@ class PressHistoryObserver @Inject constructor(
         // via a queue in order to not block the caller.
         // This time is as close as possible to when the user actually pressed.
         val pressedAt = Instant.now()
-        shutdownLock.read {
-            if (shuttingDown) {
-                logger.info("Shutting down, not recording press from ${presser.remoteHost} at $pressedAt")
-                return
-            }
+        val recorded = gate.runIfOpen {
             openPresses[presser] = scope.async {
                 try {
                     pressDAO.createPressAtTime(presser.remoteHost, presser.contact?.id, pressedAt)
@@ -77,6 +69,9 @@ class PressHistoryObserver @Inject constructor(
                     throw e
                 }
             }
+        }
+        if (!recorded) {
+            logger.info("Shutting down, not recording press from ${presser.remoteHost} at $pressedAt")
         }
     }
 
@@ -90,11 +85,8 @@ class PressHistoryObserver @Inject constructor(
 
     private fun closeOpenPress(presser: Presser) {
         val releasedAt = Instant.now()
-        shutdownLock.read {
-            if (shuttingDown) {
-                return
-            }
-            val pendingPress = openPresses.remove(presser) ?: return
+        gate.runIfOpen {
+            val pendingPress = openPresses.remove(presser) ?: return@runIfOpen
             scope.launch {
                 val press = try {
                     pendingPress.await()
@@ -115,10 +107,8 @@ class PressHistoryObserver @Inject constructor(
     internal fun shutDown(timeout: Duration) {
         val startNanos = System.nanoTime()
         logger.info("Shutdown started: closing open presses")
-        val shutdownAt = shutdownLock.write {
-            shuttingDown = true
-            Instant.now()
-        }
+        gate.close()
+        val shutdownAt = Instant.now()
         val presses = openPresses.toMap()
         openPresses.clear()
         logger.info("Closing ${presses.size} open presses at $shutdownAt")
