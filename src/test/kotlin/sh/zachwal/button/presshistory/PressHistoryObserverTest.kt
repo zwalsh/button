@@ -258,15 +258,19 @@ internal class PressHistoryObserverTest {
     @Test
     fun `a press right after a release does not get the release`() {
         val presser = presser()
+        val firstInsertStarted = CountDownLatch(1)
         val finishFirstInsert = CountDownLatch(1)
         every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            firstInsertStarted.countDown()
             finishFirstInsert.await(1000, MILLISECONDS)
             Press(1, Instant.now(), "", null)
         } andThen Press(2, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
+        runBlocking { observer.pressed(presser) }
+        // inserts run on two threads, so without this the second press could get the first press's id
+        assertTrue(firstInsertStarted.await(1000, MILLISECONDS))
         runBlocking {
-            observer.pressed(presser)
             observer.released(presser)
             observer.pressed(presser)
         }
