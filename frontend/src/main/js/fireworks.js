@@ -1,3 +1,4 @@
+import { trackPresses } from './pressTracker.js';
 
 function fireworksPressing() {
     console.log("turn on fireworks");
@@ -19,8 +20,12 @@ window.addEventListener("load", function () {
     let button = document.getElementById("pressMePls");
     console.log("setting up firework hooks");
 
-    button.addEventListener("pointerdown", () => { fireworksPressing(); }, false);
-    button.addEventListener("pointerup", () => { fireworksReleasing(); }, false);
+    trackPresses(button, {
+        onPress: () => fireworksPressing(),
+        onRelease: (pointerId, stillDown) => {
+            if (stillDown === 0) fireworksReleasing();
+        },
+    });
 }, false);
 
 

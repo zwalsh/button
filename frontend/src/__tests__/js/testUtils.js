@@ -17,3 +17,10 @@ export function makeMockPill({ x, y, w = 40, h = 40, vx = 0, vy = 0, initialized
     y: _y
   };
 }
+
+// jsdom has no PointerEvent, so add the pointerId to a plain event
+export function firePointer(target, type, pointerId) {
+  const event = new Event(type, { bubbles: true });
+  event.pointerId = pointerId;
+  target.dispatchEvent(event);
+}

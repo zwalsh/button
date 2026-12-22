@@ -1,6 +1,6 @@
 # Track each finger's press separately
 
-Status: approved 2026-12-21, nothing built yet. Next up: PR 1.
+Status: approved 2026-12-21. PR 1 is merged (#143) and PR 2 is in review. Next up: PR 3.
 
 Bug: `PressHistoryObserver.openPresses` holds one press per connection. With two fingers down, the second press overwrites the first, which then never gets a `released_at`, and the first finger up closes the second press too early. In a production session on 2026-12-21, 283 of 1,723 presses were left open this way.
 
