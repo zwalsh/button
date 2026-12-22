@@ -42,7 +42,7 @@ class DailyStatsBroadcastTest {
         manager.addPresser(presser1)
         manager.addPresser(presser2)
 
-        manager.pressed(presser1)
+        manager.pressed(presser1, PressKey())
 
         coVerify { presser1.sendDailyStats(expectedMessage) }
         coVerify { presser2.sendDailyStats(expectedMessage) }
@@ -58,7 +58,7 @@ class DailyStatsBroadcastTest {
         val updatedStats = DailyStatsSnapshot(uniquePressers = 4, peakConcurrent = 3, totalPresses = 8)
         every { dailyStatsService.currentStats() } returns updatedStats
 
-        manager.pressed(presser)
+        manager.pressed(presser, PressKey())
 
         coVerify {
             presser.sendDailyStats(

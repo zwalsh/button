@@ -92,14 +92,15 @@ class PresserManager @Inject constructor(
         pressers.forEach { it.sendDailyStats(message) }
     }
 
-    override suspend fun pressed(presser: Presser) {
+    override suspend fun pressed(presser: Presser, press: PressKey) {
         currentlyPressing.add(presser)
         sendCurrentCount()
         sendNewPresser(presser)
         broadcastDailyStats()
     }
 
-    override suspend fun released(presser: Presser) {
+    override suspend fun released(presser: Presser, press: PressKey) {
+        if (presser.isPressing()) return
         currentlyPressing.remove(presser)
         sendCurrentCount()
         val name = presser.name()

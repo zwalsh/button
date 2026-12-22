@@ -1,5 +1,6 @@
 package sh.zachwal.button.presser
 
+import io.mockk.clearMocks
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -28,7 +29,7 @@ class PersonPressingBroadcastTest {
         manager.addPresser(presser1)
         manager.addPresser(presser2)
         // Simulate presser1 pressing
-        manager.pressed(presser1)
+        manager.pressed(presser1, PressKey())
         // Both pressers should be notified about Alice
         coVerify { presser2.notifyPersonPressing("Alice") }
         coVerify { presser1.notifyPersonPressing("Alice") }
@@ -48,9 +49,32 @@ class PersonPressingBroadcastTest {
         manager.addPresser(presser1)
         manager.addPresser(presser2)
         // Simulate presser1 releasing
-        manager.released(presser1)
+        manager.released(presser1, PressKey())
         // Both pressers should be notified about Alice's release
         coVerify { presser2.notifyPersonReleased("Alice") }
         coVerify { presser1.notifyPersonReleased("Alice") }
+    }
+
+    @Test
+    fun `a person stays in the count until their last finger lifts`() = runBlocking {
+        val presser = mockk<Presser>(relaxed = true)
+        every { presser.name() } returns "Alice"
+        val manager = PresserManager(dailyStatsService)
+        manager.addPresser(presser)
+        manager.pressed(presser, PressKey())
+        manager.pressed(presser, PressKey())
+        // one person, however many fingers
+        coVerify(exactly = 0) { presser.updatePressingCount(2) }
+
+        clearMocks(presser, answers = false)
+        every { presser.isPressing() } returns true
+        manager.released(presser, PressKey())
+        coVerify(exactly = 0) { presser.updatePressingCount(any()) }
+        coVerify(exactly = 0) { presser.notifyPersonReleased(any()) }
+
+        every { presser.isPressing() } returns false
+        manager.released(presser, PressKey())
+        coVerify(exactly = 1) { presser.updatePressingCount(0) }
+        coVerify(exactly = 1) { presser.notifyPersonReleased("Alice") }
     }
 }

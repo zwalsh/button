@@ -16,6 +16,7 @@ import sh.zachwal.button.db.dao.NotificationDAO
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.NotificationPreferences
 import sh.zachwal.button.home.TOKEN_PARAMETER
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.presser.PresserObserver
 import sh.zachwal.button.sms.ControlledContactMessagingService
@@ -56,7 +57,7 @@ class ContactNotifier @Inject constructor(
         )
     }
 
-    override suspend fun pressed(presser: Presser) {
+    override suspend fun pressed(presser: Presser, press: PressKey) {
         scope.launch {
             val lastNotification = notificationDAO.getLatestNotification()
 
@@ -138,7 +139,7 @@ class ContactNotifier @Inject constructor(
         return "$link?$TOKEN_PARAMETER=$token"
     }
 
-    override suspend fun released(presser: Presser) {}
+    override suspend fun released(presser: Presser, press: PressKey) {}
 
     override suspend fun disconnected(presser: Presser) {}
 }

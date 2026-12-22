@@ -11,6 +11,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.presser.PresserObserver
 import java.util.concurrent.ConcurrentHashMap
@@ -62,11 +63,11 @@ class PressLogger @Inject constructor() : PresserObserver {
         )
     }
 
-    override suspend fun pressed(presser: Presser) {
+    override suspend fun pressed(presser: Presser, press: PressKey) {
         val key = presser.contact?.name ?: presser.remoteHost
         pressChannel.trySend(key)
     }
 
-    override suspend fun released(presser: Presser) {}
+    override suspend fun released(presser: Presser, press: PressKey) {}
     override suspend fun disconnected(presser: Presser) {}
 }

@@ -15,6 +15,7 @@ import sh.zachwal.button.db.dao.DailyStatsDAO
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.contact
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import java.time.Clock
 import java.time.Instant
@@ -66,12 +67,29 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         return mockk<Presser>().also {
             every { it.remoteHost } returns remoteHost
             every { it.contact } returns contact
+            every { it.isPressing() } returns false
         }
     }
 
     @Test
+    fun `a person with a finger still down keeps counting as concurrent, and every press counts`() = runBlocking {
+        val twoFingers = mockPresser("1.1.1.1")
+        val other = mockPresser("2.2.2.2")
+        service.pressed(twoFingers, PressKey())
+        service.pressed(twoFingers, PressKey())
+        assertThat(service.currentStats().peakConcurrent).isEqualTo(1)
+
+        every { twoFingers.isPressing() } returns true
+        service.released(twoFingers, PressKey())
+        service.pressed(other, PressKey())
+
+        assertThat(service.currentStats().peakConcurrent).isEqualTo(2)
+        assertThat(service.currentStats().totalPresses).isEqualTo(3)
+    }
+
+    @Test
     fun `first press increments totalPresses and uniquePressers to 1`() = runBlocking {
-        service.pressed(mockPresser("1.2.3.4"))
+        service.pressed(mockPresser("1.2.3.4"), PressKey())
 
         val stats = service.currentStats()
         assertThat(stats.totalPresses).isEqualTo(1)
@@ -81,8 +99,8 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
     @Test
     fun `same presser pressing again increments totalPresses only`() = runBlocking {
         val presser = mockPresser("1.2.3.4")
-        service.pressed(presser)
-        service.pressed(presser)
+        service.pressed(presser, PressKey())
+        service.pressed(presser, PressKey())
 
         val stats = service.currentStats()
         assertThat(stats.totalPresses).isEqualTo(2)
@@ -91,8 +109,8 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
 
     @Test
     fun `new presser increments uniquePressers`() = runBlocking {
-        service.pressed(mockPresser("1.2.3.4"))
-        service.pressed(mockPresser("5.6.7.8"))
+        service.pressed(mockPresser("1.2.3.4"), PressKey())
+        service.pressed(mockPresser("5.6.7.8"), PressKey())
 
         val stats = service.currentStats()
         assertThat(stats.totalPresses).isEqualTo(2)
@@ -103,8 +121,8 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
     fun `authenticated presser uses contact id as presser identity`() = runBlocking {
         val contact = contact(id = 42, name = "Alice")
         // authenticated presser from one host, anonymous from the same host — counted separately
-        service.pressed(mockPresser("1.2.3.4", contact = contact))
-        service.pressed(mockPresser("1.2.3.4", contact = null))
+        service.pressed(mockPresser("1.2.3.4", contact = contact), PressKey())
+        service.pressed(mockPresser("1.2.3.4", contact = null), PressKey())
 
         val stats = service.currentStats()
         assertThat(stats.uniquePressers).isEqualTo(2)
@@ -116,16 +134,16 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         val presserB = mockPresser("2.2.2.2")
         val presserC = mockPresser("3.3.3.3")
 
-        service.pressed(presserA)
+        service.pressed(presserA, PressKey())
         assertThat(service.currentStats().peakConcurrent).isEqualTo(1)
 
-        service.pressed(presserB)
+        service.pressed(presserB, PressKey())
         assertThat(service.currentStats().peakConcurrent).isEqualTo(2)
 
-        service.released(presserA)
+        service.released(presserA, PressKey())
         assertThat(service.currentStats().peakConcurrent).isEqualTo(2) // peak doesn't drop on release
 
-        service.pressed(presserC) // back to 2 concurrent, not a new peak
+        service.pressed(presserC, PressKey()) // back to 2 concurrent, not a new peak
         assertThat(service.currentStats().peakConcurrent).isEqualTo(2)
     }
 
@@ -134,9 +152,9 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         val presserA = mockPresser("1.1.1.1")
         val presserB = mockPresser("2.2.2.2")
 
-        service.pressed(presserA)
-        service.pressed(presserB)
-        service.released(presserA)
+        service.pressed(presserA, PressKey())
+        service.pressed(presserB, PressKey())
+        service.released(presserA, PressKey())
 
         service.close()
 
@@ -150,11 +168,11 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         val presserB = mockPresser("2.2.2.2")
         val presserC = mockPresser("3.3.3.3")
 
-        service.pressed(presserA)
-        service.pressed(presserB)
+        service.pressed(presserA, PressKey())
+        service.pressed(presserB, PressKey())
         service.disconnected(presserA) // A disconnects without releasing
 
-        service.pressed(presserC) // B + C = 2, not a new peak
+        service.pressed(presserC, PressKey()) // B + C = 2, not a new peak
         assertThat(service.currentStats().peakConcurrent).isEqualTo(2)
     }
 
@@ -164,7 +182,7 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         val futures = (1..100).map { i ->
             executor.submit {
                 runBlocking {
-                    service.pressed(mockPresser("host-$i"))
+                    service.pressed(mockPresser("host-$i"), PressKey())
                 }
             }
         }
@@ -181,15 +199,15 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
     fun `day rollover resets in-memory stats`() = runBlocking {
         val presserA = mockPresser("1.2.3.4")
         val presserB = mockPresser("5.6.7.8")
-        service.pressed(presserA)
-        service.pressed(presserB)
-        service.released(presserA)
-        service.released(presserB)
+        service.pressed(presserA, PressKey())
+        service.pressed(presserB, PressKey())
+        service.released(presserA, PressKey())
+        service.released(presserB, PressKey())
         assertThat(service.currentStats().totalPresses).isEqualTo(2)
         assertThat(service.currentStats().uniquePressers).isEqualTo(2)
 
         adjustableClock.date = today.plusDays(1)
-        service.pressed(mockPresser("9.10.11.12"))
+        service.pressed(mockPresser("9.10.11.12"), PressKey())
 
         val stats = service.currentStats()
         assertThat(stats.totalPresses).isEqualTo(1)
@@ -200,10 +218,10 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
     @Test
     fun `presser still pressing at midnight is counted toward new day peak`() = runBlocking {
         val presserA = mockPresser("1.2.3.4")
-        service.pressed(presserA) // pressing at end of day 1, never released
+        service.pressed(presserA, PressKey()) // pressing at end of day 1, never released
 
         adjustableClock.date = today.plusDays(1)
-        service.pressed(mockPresser("5.6.7.8")) // triggers rollover; A is still pressing
+        service.pressed(mockPresser("5.6.7.8"), PressKey()) // triggers rollover; A is still pressing
 
         // A + new presser = 2 concurrent
         assertThat(service.currentStats().peakConcurrent).isEqualTo(2)
@@ -219,7 +237,7 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         dailyPressersDAO.insertIfAbsent(tomorrow, "existing-presser")
 
         adjustableClock.date = tomorrow
-        service.pressed(mockPresser("new-host"))
+        service.pressed(mockPresser("new-host"), PressKey())
 
         val stats = service.currentStats()
         assertThat(stats.totalPresses).isEqualTo(3) // 2 pre-existing + 1 new press
@@ -229,9 +247,9 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
 
     @Test
     fun `day rollover does not trigger within the same day`() = runBlocking {
-        service.pressed(mockPresser("1.2.3.4"))
-        service.pressed(mockPresser("5.6.7.8"))
-        service.pressed(mockPresser("1.2.3.4")) // same presser again
+        service.pressed(mockPresser("1.2.3.4"), PressKey())
+        service.pressed(mockPresser("5.6.7.8"), PressKey())
+        service.pressed(mockPresser("1.2.3.4"), PressKey()) // same presser again
 
         val stats = service.currentStats()
         assertThat(stats.totalPresses).isEqualTo(3)
@@ -283,8 +301,8 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         try {
             runBlocking {
                 val presser = mockPresser("1.2.3.4")
-                svc.pressed(presser)
-                svc.released(presser)
+                svc.pressed(presser, PressKey())
+                svc.released(presser, PressKey())
             }
             assertThat(svc.currentStats().totalPresses).isEqualTo(1)
 
@@ -313,7 +331,7 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         val svc = timerService(timerClock)
         try {
             val presserA = mockPresser("1.2.3.4")
-            runBlocking { svc.pressed(presserA) } // press but never release
+            runBlocking { svc.pressed(presserA, PressKey()) } // press but never release
 
             timerClock.date = today.plusDays(1)
             // Poll until the timer fires and rollover resets totalPresses to 0.
@@ -340,7 +358,7 @@ class DailyStatsServiceTest(private val jdbi: Jdbi) {
         val svc = timerService(timerClock)
         try {
             val presserA = mockPresser("1.2.3.4")
-            runBlocking { svc.pressed(presserA) } // never released
+            runBlocking { svc.pressed(presserA, PressKey()) } // never released
 
             timerClock.date = today.plusDays(1)
             Thread.sleep(200)

@@ -28,12 +28,12 @@ internal class PresserManagerTest {
             withContext(newFixedThreadPoolContext(4, "test")) {
                 async {
                     repeat(100) {
-                        pm.pressed(pressers.random())
+                        pm.pressed(pressers.random(), PressKey())
                     }
                 }
                 async {
                     repeat(100) {
-                        pm.released(pressers.random())
+                        pm.released(pressers.random(), PressKey())
                     }
                 }
                 async {

@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.DailyPressersDAO
 import sh.zachwal.button.db.dao.DailyStatsDAO
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.presser.PresserObserver
 import java.time.Clock
@@ -123,7 +124,7 @@ class DailyStatsService @Inject constructor(
 
     // --- Public API ---
 
-    override suspend fun pressed(presser: Presser) {
+    override suspend fun pressed(presser: Presser, press: PressKey) {
         val today = LocalDate.now(clock)
         if (today != trackingDate) {
             rollover()
@@ -139,7 +140,8 @@ class DailyStatsService @Inject constructor(
         dbOpChannel.trySend(NewPress(today))
     }
 
-    override suspend fun released(presser: Presser) {
+    override suspend fun released(presser: Presser, press: PressKey) {
+        if (presser.isPressing()) return
         currentlyPressing.remove(presser)
     }
 

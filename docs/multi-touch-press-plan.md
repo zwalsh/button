@@ -1,6 +1,6 @@
 # Track each finger's press separately
 
-Status: approved 2026-12-21. PR 1 is merged (#143) and PR 2 is in review. Next up: PR 3.
+Status: approved 2026-12-21. PR 1 (#143) and PR 2 (#145) are merged. PR 3 and PR 4 are in review, with PR 4 stacked on PR 3.
 
 Bug: `PressHistoryObserver.openPresses` holds one press per connection. With two fingers down, the second press overwrites the first, which then never gets a `released_at`, and the first finger up closes the second press too early. In a production session on 2026-12-21, 283 of 1,723 presses were left open this way.
 
@@ -19,7 +19,7 @@ Goal: two thumbs from one person are one presser but two presses, each with its 
 
 ## PR 3: Server accepts `pointerId` (deploy before PR 4)
 - Add optional `pointerId: Long?` to `PressStateChanged`. It must ship first: today's server disconnects clients that send unknown fields.
-- `Presser` owns the open presses: a map by `pointerId`, plus a stack for messages without one. It is the only place that matches releases to presses.
+- `Presser` owns the open presses: one list, oldest first, for messages with and without a `pointerId`. It is the only place that matches releases to presses.
 - `PresserObserver.pressed/released` also receive a press key. `PressHistoryObserver` stores open presses per presser and key.
 - `PresserManager` and `DailyStatsService` remove a person only when their last press ends. Every press still counts in the total.
 - Same `pointerId` pressed twice: the first release was lost, so close the old press at the new start time and log a warning.

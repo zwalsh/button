@@ -33,6 +33,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import sh.zachwal.button.guice.JacksonModule
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.presser.PresserFactory
 import sh.zachwal.button.presser.PresserManager
@@ -52,9 +53,11 @@ class WebSocketControllerNettyTest {
 
     private val events = Channel<String>(Channel.UNLIMITED)
     private val observer = object : PresserObserver {
-        override suspend fun pressed(presser: Presser) = events.send("pressed")
-        override suspend fun released(presser: Presser) = events.send("released")
+        override suspend fun pressed(presser: Presser, press: PressKey) = events.send("pressed" + label(press))
+        override suspend fun released(presser: Presser, press: PressKey) =
+            events.send("released" + label(press) + if (presser.isPressing()) ", still pressing" else "")
         override suspend fun disconnected(presser: Presser) = events.send("disconnected")
+        private fun label(press: PressKey) = press.pointerId?.let { " $it" }.orEmpty()
     }
     private val mapper = JacksonModule().objectMapper()
     private val presserFactory = mockk<PresserFactory> {
@@ -115,6 +118,18 @@ class WebSocketControllerNettyTest {
         assertThat(events.receive()).isEqualTo("pressed")
         send("""{"type":"PressStateChanged","state":"RELEASED"}""")
         assertThat(events.receive()).isEqualTo("released")
+    }
+
+    @Test
+    fun `two fingers from one client are two presses`() = onSocket {
+        suspend fun sendAndAwait(state: String, pointerId: Int): String {
+            send("""{"type":"PressStateChanged","state":"$state","pointerId":$pointerId}""")
+            return events.receive()
+        }
+        assertThat(sendAndAwait("PRESSING", 1)).isEqualTo("pressed 1")
+        assertThat(sendAndAwait("PRESSING", 2)).isEqualTo("pressed 2")
+        assertThat(sendAndAwait("RELEASED", 1)).isEqualTo("released 1, still pressing")
+        assertThat(sendAndAwait("RELEASED", 2)).isEqualTo("released 2")
     }
 
     @Test

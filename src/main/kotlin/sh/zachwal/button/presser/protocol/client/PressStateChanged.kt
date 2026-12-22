@@ -1,3 +1,7 @@
 package sh.zachwal.button.presser.protocol.client
 
-data class PressStateChanged(val state: PressState) : ClientMessage
+/**
+ * A press started or ended. [pointerId] is the browser's id for the finger or mouse, so each release can be matched to
+ * its press. Pages loaded before the client started sending it leave it out.
+ */
+data class PressStateChanged(val state: PressState, val pointerId: Long? = null) : ClientMessage
