@@ -256,17 +256,42 @@ internal class PressHistoryObserverTest {
     }
 
     @Test
+    fun `a second press is recorded and closed when the press it replaces failed to insert`() {
+        val presser = presser()
+        every { pressDAO.createPressAtTime(any(), any(), any()) } throws
+            Exception("Oops!") andThen
+            Press(2, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking { observer.pressed(presser) }
+        // let the first insert fail before the second press replaces it
+        verify(timeout = 1000, exactly = 1) { pressDAO.createPressAtTime(any(), any(), any()) }
+        runBlocking {
+            observer.pressed(presser)
+            observer.released(presser)
+        }
+
+        verify(timeout = 1000) { pressDAO.markReleased(2, any()) }
+        Thread.sleep(100)
+        verify(exactly = 1) { pressDAO.markReleased(any(), any()) }
+    }
+
+    @Test
     fun `a press right after a release does not get the release`() {
         val presser = presser()
+        val firstInsertStarted = CountDownLatch(1)
         val finishFirstInsert = CountDownLatch(1)
         every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            firstInsertStarted.countDown()
             finishFirstInsert.await(1000, MILLISECONDS)
             Press(1, Instant.now(), "", null)
         } andThen Press(2, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
+        runBlocking { observer.pressed(presser) }
+        // inserts run on two threads, so without this the second press could get the first press's id
+        assertTrue(firstInsertStarted.await(1000, MILLISECONDS))
         runBlocking {
-            observer.pressed(presser)
             observer.released(presser)
             observer.pressed(presser)
         }
@@ -330,6 +355,35 @@ internal class PressHistoryObserverTest {
 
         verify(exactly = 1) {
             pressDAO.markReleased(42, match { !it.isBefore(before) && !it.isAfter(after) })
+        }
+    }
+
+    @Test
+    fun `shutdown finishes closing a replaced press that is still waiting on its insert`() {
+        val presser = presser()
+        val firstInsertStarted = CountDownLatch(1)
+        val finishFirstInsert = CountDownLatch(1)
+        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
+            firstInsertStarted.countDown()
+            finishFirstInsert.await(1000, MILLISECONDS)
+            Press(1, Instant.now(), "", null)
+        } andThen Press(2, Instant.now(), "", null)
+        every { pressDAO.markReleased(any(), any()) } returns true
+
+        runBlocking { observer.pressed(presser) }
+        assertTrue(firstInsertStarted.await(1000, MILLISECONDS))
+        val before = Instant.now()
+        runBlocking { observer.pressed(presser) }
+        val after = Instant.now()
+        Thread {
+            Thread.sleep(50)
+            finishFirstInsert.countDown()
+        }.start()
+        observer.shutDown(1.seconds)
+
+        verify(exactly = 1) {
+            pressDAO.markReleased(1, match { !it.isBefore(before) && !it.isAfter(after) })
+            pressDAO.markReleased(2, match { !it.isBefore(after) })
         }
     }
 

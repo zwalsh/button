@@ -61,7 +61,7 @@ class PressHistoryObserver @Inject constructor(
         // This time is as close as possible to when the user actually pressed.
         val pressedAt = Instant.now()
         val recorded = gate.runIfOpen {
-            openPresses[presser] = scope.async {
+            val newPress = scope.async {
                 try {
                     pressDAO.createPressAtTime(presser.remoteHost, presser.contact?.id, pressedAt)
                 } catch (e: Exception) {
@@ -69,6 +69,9 @@ class PressHistoryObserver @Inject constructor(
                     throw e
                 }
             }
+            // A presser holds one open press, so a second finger replaces the first finger's press. Close the old
+            // press now, or it would never get a release time.
+            openPresses.put(presser, newPress)?.let { replaced -> closeOnceInserted(replaced, pressedAt) }
         }
         if (!recorded) {
             logger.info("Shutting down, not recording press from ${presser.remoteHost} at $pressedAt")
@@ -87,15 +90,20 @@ class PressHistoryObserver @Inject constructor(
         val releasedAt = Instant.now()
         gate.runIfOpen {
             val pendingPress = openPresses.remove(presser) ?: return@runIfOpen
-            scope.launch {
-                val press = try {
-                    pendingPress.await()
-                } catch (_: Exception) {
-                    return@launch
-                }
-                if (!pressDAO.markReleased(press.id, releasedAt)) {
-                    logger.warn("Press ${press.id} was already released or doesn't exist")
-                }
+            closeOnceInserted(pendingPress, releasedAt)
+        }
+    }
+
+    /** Waits for the insert off the caller's thread, then closes the press. Call only inside [gate]. */
+    private fun closeOnceInserted(pendingPress: Deferred<Press>, releasedAt: Instant) {
+        scope.launch {
+            val press = try {
+                pendingPress.await()
+            } catch (_: Exception) {
+                return@launch
+            }
+            if (!pressDAO.markReleased(press.id, releasedAt)) {
+                logger.warn("Press ${press.id} was already released or doesn't exist")
             }
         }
     }
