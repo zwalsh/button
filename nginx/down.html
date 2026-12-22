@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- Served by nginx when the app can't be reached, so it can't load anything from /static. See docs/deploy.md. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>button.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Retries the original URL. Stops once the app is back, because its pages don't have this tag. -->
+    <meta http-equiv="refresh" content="3">
+    <style>
+      body {
+        box-sizing: border-box;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        font-family: Avenir, Arial, sans-serif;
+        font-weight: 900;
+      }
+
+      .button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 200px;
+        height: 200px;
+        border-radius: 50%;
+        color: white;
+        font-size: 2.5rem;
+        background: #999;
+        text-shadow: 0 3px 1px rgba(0, 0, 0, .3);
+        box-shadow: 0 8px 0 #777, 0 15px 20px rgba(0, 0, 0, .35);
+      }
+
+      h1 {
+        margin: 40px 0 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="button" aria-hidden="true">BRB</div>
+    <h1>The button will be right back</h1>
+    <script>
+      // Say DOWN once this tab has been waiting a minute. The times are kept across this page's reloads.
+      try {
+        const now = Date.now();
+        const lastSeen = Number(sessionStorage.getItem("downLastSeen"));
+        // A long gap means the app came back in between, so this is a new outage. The gap allows for a hung app, where
+        // nginx takes a minute to give up on each reload.
+        if (now - lastSeen > 120000) sessionStorage.setItem("downSince", now);
+        sessionStorage.setItem("downLastSeen", now);
+        if (now - Number(sessionStorage.getItem("downSince")) >= 60000) {
+          document.querySelector(".button").textContent = "DOWN";
+          document.querySelector("h1").textContent = "The button is down";
+        }
+      } catch (e) {
+        // Storage is blocked, so keep saying BRB
+      }
+    </script>
+  </body>
+</html>

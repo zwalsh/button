@@ -45,6 +45,28 @@ The following must be present for the service users on the production host:
 - **`jq`** (for parsing the GitHub API JSON response)
 - **`git`** on `$PATH`
 
+## Down page
+
+While the app restarts, nginx can't reach it and serves [down.html](../nginx/down.html) instead of its own 502 page.
+The page retries every 3 seconds, and changes from "BRB" to "DOWN" once a visitor has waited a minute. Deploys don't update it: after changing it, copy it to the server by hand.
+
+```bash
+sudo install -D -m 644 down.html /var/www/button/down.html
+```
+
+The `listen 443` server block for the site needs:
+
+```nginx
+error_page 502 503 504 /down.html;
+location = /down.html {
+    root /var/www/button;
+    internal;
+}
+```
+
+Then check and reload nginx: `sudo nginx -t && sudo systemctl reload nginx`. The response keeps its 502 status, so
+uptime checks still see the outage. Error pages from the app itself are not replaced.
+
 ## Environment
 
 Requires a `button.env` environment file in the user's home directory (loaded by systemd). That
