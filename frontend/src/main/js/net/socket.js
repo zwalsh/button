@@ -125,12 +125,13 @@ class Socket {
     }
   }
 
-  sendPressing() {
-    this._sendRaw({ type: 'PressStateChanged', state: 'PRESSING' });
+  // pointerId tells the server which finger (or mouse) this is, so it can match each release to its press
+  sendPressing(pointerId) {
+    this._sendRaw({ type: 'PressStateChanged', state: 'PRESSING', pointerId });
   }
 
-  sendReleased() {
-    this._sendRaw({ type: 'PressStateChanged', state: 'RELEASED' });
+  sendReleased(pointerId) {
+    this._sendRaw({ type: 'PressStateChanged', state: 'RELEASED', pointerId });
   }
 
   close() {

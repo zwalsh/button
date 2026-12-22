@@ -52,8 +52,8 @@ const socket = new Socket({
     }
 });
 
-function pressing() {
-    socket.sendPressing();
+function pressing(pointerId) {
+    socket.sendPressing(pointerId);
     count++;
     if (count > 15) {
         let signup = document.getElementById("signup");
@@ -61,8 +61,8 @@ function pressing() {
     }
 }
 
-function released() {
-    socket.sendReleased();
+function released(pointerId) {
+    socket.sendReleased(pointerId);
 }
 
 // prevent right-click weirdness on mobile when holding the button
@@ -71,6 +71,6 @@ document.addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('load', function () {
     let button = document.getElementById("pressMePls");
 
-    trackPresses(button, { onPress: () => pressing(), onRelease: () => released() });
+    trackPresses(button, { onPress: (pointerId) => pressing(pointerId), onRelease: (pointerId) => released(pointerId) });
 }, false);
 

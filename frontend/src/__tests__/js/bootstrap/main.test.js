@@ -210,7 +210,7 @@ describe('bootstrap/main', () => {
     expect(signup.style.display).toBe('block');
   });
 
-  it('sends one release per finger', async () => {
+  it('sends each press and release with its pointerId', async () => {
     document.body.innerHTML = `<button id="pressMePls"></button>`;
     const socket = await loadModule();
     window.dispatchEvent(new Event('load'));
@@ -219,12 +219,12 @@ describe('bootstrap/main', () => {
 
     firePointer(button, 'pointerdown', 1);
     firePointer(button, 'pointerdown', 2);
-    expect(socket.sendPressing).toHaveBeenCalledTimes(2);
+    expect(socket.sendPressing.mock.calls).toEqual([[1], [2]]);
 
     firePointer(button, 'pointerup', 1);
-    expect(socket.sendReleased).toHaveBeenCalledTimes(1);
+    expect(socket.sendReleased.mock.calls).toEqual([[1]]);
 
     firePointer(button, 'pointercancel', 2);
-    expect(socket.sendReleased).toHaveBeenCalledTimes(2);
+    expect(socket.sendReleased.mock.calls).toEqual([[1], [2]]);
   });
 });
