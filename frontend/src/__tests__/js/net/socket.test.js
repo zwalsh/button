@@ -157,12 +157,12 @@ describe('net/socket', () => {
     expect(ws.sent.length).toBe(0);
 
     ws.open();
-    socket.sendPressing();
-    socket.sendReleased();
+    socket.sendPressing(7);
+    socket.sendReleased(7);
 
     expect(ws.sent).toEqual([
-      JSON.stringify({ type: 'PressStateChanged', state: 'PRESSING' }),
-      JSON.stringify({ type: 'PressStateChanged', state: 'RELEASED' }),
+      JSON.stringify({ type: 'PressStateChanged', state: 'PRESSING', pointerId: 7 }),
+      JSON.stringify({ type: 'PressStateChanged', state: 'RELEASED', pointerId: 7 }),
     ]);
 
     socket.close();
