@@ -1,6 +1,8 @@
 # Track each finger's press separately
 
-Status: approved 2026-12-21. PR 1 (#143) and PR 2 (#145) are merged. PR 3 and PR 4 are in review, with PR 4 stacked on PR 3.
+Status: done. All four PRs went live on 2026-12-21: PR 1 (#143), PR 2 (#145), PR 3 (#147) and PR 4 (#148, live at 22:58 EST).
+
+Checked in production from an iPhone: overlapping presses each get their own `released_at` in either release order, and the live count stays at 1 until the last finger lifts. Before PR 3, 45,000 of 83,915 presses since 22:10 EST that night ended the moment the next one began. Not tested on a real Android phone.
 
 Bug: `PressHistoryObserver.openPresses` holds one press per connection. With two fingers down, the second press overwrites the first, which then never gets a `released_at`, and the first finger up closes the second press too early. In a production session on 2026-12-21, 283 of 1,723 presses were left open this way.
 
@@ -49,7 +51,7 @@ Goal: two thumbs from one person are one presser but two presses, each with its 
 
 ## Rollout
 - Ship PR 1 right away and the rest before January 1. After each deploy, check production read-only for open rows, and I'll ask before any live test, since it can text people.
-- Update `press-duration-plan.md`: start the December 27 check from PR 1's deploy time. Leave tonight's 283 stuck rows as they are.
+- `press-duration-plan.md` starts the December 27 check from PR 4's deploy time, because durations before that were often cut short. Leave the 283 stuck rows from before PR 1 as they are.
 - Not included: the 30+ extra seconds after a network loss, and re-sending a held press after a reconnect.
 
 ## Decided: press time is per person
