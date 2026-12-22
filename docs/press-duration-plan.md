@@ -2,9 +2,9 @@
 
 Goal: track total press time alongside press count, show today's total as a live timer in the UI, and add it to Wrapped for 2027.
 
-Next up: 3 (startup sweep).
+Next up: 4 (check prod data around 2026-12-27). Step 3 (startup sweep) is deferred until the data shows a need.
 
-Deadline to keep in mind: Wrapped 2027 needs the full year, so steps 1–3 should be live before 2027-01-01.
+Deadline to keep in mind: Wrapped 2027 needs the full year, so steps 1–2 had to be live before 2027-01-01 (done: live since 2026-12-20).
 
 ## 1. Basic tracking
 - [x] 1a. Schema and DAO: `press.released_at`, `Press.id`/`releasedAt`, `PressDAO.markReleased` (#135)
@@ -15,15 +15,22 @@ Deadline to keep in mind: Wrapped 2027 needs the full year, so steps 1–3 shoul
 - [x] Shutdown hook closes every open press with the shutdown time, before the press-history thread pool stops. `PressHistoryObserver` tracks open presses in a map (#137); the hook sets a shutting-down flag under a write lock (press/release submit to the pool under the read lock), waits up to 5s for in-flight inserts and releases, then closes the rest itself. Presses arriving after the flag aren't recorded
 - [x] Log when the hook starts and finishes (with elapsed time), the number of open presses, and for each one: id, contact id, remote, press time and whether it was closed. Log failures with the exception. Log presses whose insert hadn't returned an id yet, since those can't be closed
 
-## 3. Startup sweep
-- [ ] On startup, find presses with NULL `released_at` from the last hour (these were lost to a crash or `kill -9`); systemd restarts the service quickly, so an hour is plenty
-- [ ] Index choice: the one-hour lookback is already cheap on the existing `idx_press_time` index (it scans one hour of presses and checks each for NULL). A partial index `on press(time) where released_at is null` would let the sweep drop the lookback, but legacy rows are all NULL, so the index would start with millions of rows unless its predicate also has a constant `time >= <cutoff>`
-- [ ] Log the count plus, for each dropped press: id, contact id, remote, press time and age at startup. Also log the server's start time and whether the previous run's shutdown hook logged completion, so we can tell a crash apart from a clean shutdown that missed rows
-- [ ] Decide whether to leave them NULL or close them
-- [ ] Note: `button` and `testbutton` must each sweep only their own DB
+## 3. Startup sweep (deferred)
+Not building this unless step 4 shows a need. The sweep would only log presses left open by the previous run and leave `released_at` NULL (the real end time is unknown), so the data is the same without it, and the rows can be queried at any time.
+
+- [x] Restart the service after a crash: `Restart=on-failure` in both systemd units (#139)
+- Presses can still end up with no release time when:
+  - the process dies without running the shutdown hook (`kill -9`, out of memory, JVM crash, power loss). This is the only case the sweep was meant for
+  - the database is unavailable when the release is written (not retried)
+  - the shutdown hook can't close the press, e.g. its insert hasn't returned an id (logged)
+- Accepted impact: today's total (step 5) and Wrapped (step 6) come out slightly low
+- If we do build it: search from the previous run's start rather than a fixed hour, so long presses aren't missed. That needs a record of server runs, e.g. a `server_run` table. The existing `idx_press_time` index is enough
 
 ## 4. Watch prod data
-- [ ] Check after a few weeks: share of presses with no release time, duration distribution, outliers (e.g., presses lasting hours)
+Count only presses after 2026-12-21 22:58 EST, when each finger got its own press (#148, see `multi-touch-press-plan.md`). Before that, two fingers on the button left presses open or cut their durations short.
+
+- [ ] First check around 2026-12-27, leaving time for fixes before 2027 starts: share of presses with no release time, duration distribution, outliers (e.g., presses lasting hours)
+- [ ] Compare presses with no release time against restarts and the "Shutdown finished" lines in the server's journal. Clustered around crashes: reconsider step 3. Spread out: look at release handling or the client instead
 - [ ] Add observability or error handling only where the data shows it's needed
 
 ## 5. UI timer
