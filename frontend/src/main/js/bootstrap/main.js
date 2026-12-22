@@ -1,5 +1,6 @@
 import { renderFloatingPressers } from '../floatingPresserPositions.js';
 import Socket from '../net/socket.js';
+import { trackPresses } from '../pressTracker.js';
 
 let count = 0;
 
@@ -70,7 +71,6 @@ document.addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('load', function () {
     let button = document.getElementById("pressMePls");
 
-    button.addEventListener("pointerdown", () => { pressing(); }, false);
-    button.addEventListener("pointerup", () => { released(); }, false);
+    trackPresses(button, { onPress: () => pressing(), onRelease: () => released() });
 }, false);
 

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { firePointer } from '../testUtils.js';
 
 const socketInstances = [];
 
@@ -196,16 +197,34 @@ describe('bootstrap/main', () => {
     window.dispatchEvent(new Event('load'));
 
     const button = document.getElementById('pressMePls');
+    button.setPointerCapture = vi.fn();
     const signup = document.getElementById('signup');
 
     for (let i = 0; i < 16; i++) {
-      button.dispatchEvent(new Event('pointerdown'));
+      firePointer(button, 'pointerdown', 1);
+      firePointer(button, 'pointerup', 1);
     }
 
     expect(socket.sendPressing).toHaveBeenCalledTimes(16);
+    expect(socket.sendReleased).toHaveBeenCalledTimes(16);
     expect(signup.style.display).toBe('block');
+  });
 
-    button.dispatchEvent(new Event('pointerup'));
+  it('sends one release per finger', async () => {
+    document.body.innerHTML = `<button id="pressMePls"></button>`;
+    const socket = await loadModule();
+    window.dispatchEvent(new Event('load'));
+    const button = document.getElementById('pressMePls');
+    button.setPointerCapture = vi.fn();
+
+    firePointer(button, 'pointerdown', 1);
+    firePointer(button, 'pointerdown', 2);
+    expect(socket.sendPressing).toHaveBeenCalledTimes(2);
+
+    firePointer(button, 'pointerup', 1);
     expect(socket.sendReleased).toHaveBeenCalledTimes(1);
+
+    firePointer(button, 'pointercancel', 2);
+    expect(socket.sendReleased).toHaveBeenCalledTimes(2);
   });
 });
