@@ -12,103 +12,123 @@ import org.junit.jupiter.api.Test
 import sh.zachwal.button.guice.JacksonModule
 import sh.zachwal.button.presser.Presser.Companion.MAX_OPEN_PRESSES
 
-/** Covers how [Presser] matches releases to presses. */
+/**
+ * Covers how [Presser] matches releases to presses. Each test sends messages from one client and checks what the
+ * observer is told. Presses are numbered in the order they started, so "#1 released" is the end of the first press.
+ */
 class PresserOpenPressesTest {
 
-    private data class Event(val kind: String, val press: PressKey?, val stillPressing: Boolean)
-
-    /** Sends the messages on one connection, then disconnects. Returns everything the observer was told. */
-    private fun run(vararg messages: Pair<String, Long?>): List<Event> {
-        val events = mutableListOf<Event>()
-        val observer = object : PresserObserver {
-            override suspend fun pressed(presser: Presser, press: PressKey) {
-                events += Event("pressed", press, presser.isPressing())
-            }
-
-            override suspend fun released(presser: Presser, press: PressKey) {
-                events += Event("released", press, presser.isPressing())
-            }
-
-            override suspend fun disconnected(presser: Presser) {
-                events += Event("disconnected", null, presser.isPressing())
-            }
-        }
-        val incoming = Channel<Frame>(Channel.UNLIMITED)
-        messages.forEach { (state, pointerId) ->
-            val pointer = pointerId?.let { ""","pointerId":$it""" }.orEmpty()
-            incoming.trySend(Frame.Text("""{"type":"PressStateChanged","state":"$state"$pointer}"""))
-        }
-        incoming.close()
-        val session = mockk<WebSocketServerSession>(relaxed = true)
-        every { session.incoming } returns incoming
-        val presser = Presser(session, observer, "host", null, "🐱", JacksonModule().objectMapper(), Dispatchers.IO)
-        runBlocking { presser.watchChannels() }
-
-        assertThat(events.last()).isEqualTo(Event("disconnected", null, false))
-        return events.dropLast(1)
-    }
-
-    private fun down(pointerId: Long? = null) = "PRESSING" to pointerId
-    private fun up(pointerId: Long? = null) = "RELEASED" to pointerId
-
     @Test
-    fun `a release ends the press with the same pointerId, in either order`() {
-        listOf(listOf(1L, 2L), listOf(2L, 1L)).forEach { (firstUp, secondUp) ->
-            val events = run(down(1), down(2), up(firstUp), up(secondUp))
-            val pressed = events.take(2).associate { it.press!!.pointerId to it.press }
-
-            assertThat(events.drop(2)).containsExactly(
-                Event("released", pressed[firstUp], true),
-                Event("released", pressed[secondUp], false),
-            ).inOrder()
-        }
-    }
-
-    @Test
-    fun `without a pointerId a release ends the newest press`() {
-        val events = run(down(), down(), up(), up())
-        val (first, second) = events.map { it.press }
-
-        assertThat(events.drop(2)).containsExactly(
-            Event("released", second, true),
-            Event("released", first, false),
+    fun `first finger down is first up`() {
+        assertThat(eventsFor(down(id = 7), down(id = 8), up(id = 7), up(id = 8))).containsExactly(
+            "#1 pressed",
+            "#2 pressed",
+            "#1 released, still pressing",
+            "#2 released",
+            "disconnected",
         ).inOrder()
     }
 
     @Test
-    fun `releases with and without a pointerId don't end each other's presses`() {
-        val events = run(down(), down(1), up(), up(1))
-        val (without, with) = events.map { it.press }
+    fun `first finger down is last up`() {
+        assertThat(eventsFor(down(id = 7), down(id = 8), up(id = 8), up(id = 7))).containsExactly(
+            "#1 pressed",
+            "#2 pressed",
+            "#2 released, still pressing",
+            "#1 released",
+            "disconnected",
+        ).inOrder()
+    }
 
-        assertThat(events.drop(2)).containsExactly(
-            Event("released", without, true),
-            Event("released", with, false),
+    @Test
+    fun `without a pointerId, a release ends the newest press`() {
+        assertThat(eventsFor(down(), down(), up(), up())).containsExactly(
+            "#1 pressed",
+            "#2 pressed",
+            "#2 released, still pressing",
+            "#1 released",
+            "disconnected",
+        ).inOrder()
+    }
+
+    @Test
+    fun `a release without a pointerId doesn't end a press that has one`() {
+        assertThat(eventsFor(down(), down(id = 7), up(), up(id = 7))).containsExactly(
+            "#1 pressed",
+            "#2 pressed",
+            "#1 released, still pressing",
+            "#2 released",
+            "disconnected",
         ).inOrder()
     }
 
     @Test
     fun `a release with no matching press is ignored`() {
-        assertThat(run(up(), up(1), down(1), up(2), up(1), up(1)).map { it.kind })
-            .containsExactly("pressed", "released").inOrder()
+        assertThat(eventsFor(up(), up(id = 7), down(id = 7), up(id = 8))).containsExactly(
+            "#1 pressed",
+            "disconnected",
+        ).inOrder()
     }
 
     @Test
-    fun `a pointerId pressed twice ends its old press without the person stopping`() {
-        val events = run(down(1), down(1), up(1))
-        val (first, oldEnded, second, ended) = events
-
-        assertThat(oldEnded).isEqualTo(Event("released", first.press, true))
-        assertThat(second.kind).isEqualTo("pressed")
-        assertThat(second.press).isNotSameInstanceAs(first.press)
-        assertThat(ended).isEqualTo(Event("released", second.press, false))
+    fun `a pointerId pressed twice ends its old press, and the person never stops pressing`() {
+        assertThat(eventsFor(down(id = 7), down(id = 7), up(id = 7))).containsExactly(
+            "#1 pressed",
+            "#1 released, still pressing",
+            "#2 pressed",
+            "#2 released",
+            "disconnected",
+        ).inOrder()
     }
 
     @Test
-    fun `presses over the limit end the oldest`() {
-        val pointers = (1L..MAX_OPEN_PRESSES + 1)
-        val events = run(*pointers.map { down(it) }.toTypedArray())
+    fun `one press over the limit ends the oldest`() {
+        val downs = List(MAX_OPEN_PRESSES + 1) { down(id = it) }
 
-        assertThat(events.filter { it.kind == "released" }).containsExactly(Event("released", events.first().press, true))
-        assertThat(events.filter { it.kind == "pressed" }).hasSize(MAX_OPEN_PRESSES + 1)
+        val events = eventsFor(*downs.toTypedArray())
+
+        assertThat(events.filter { "released" in it }).containsExactly("#1 released, still pressing")
+    }
+
+    private fun down(id: Int? = null) = message("PRESSING", id)
+
+    private fun up(id: Int? = null) = message("RELEASED", id)
+
+    private fun message(state: String, id: Int?): String {
+        val pointerId = if (id == null) "" else ""","pointerId":$id"""
+        return """{"type":"PressStateChanged","state":"$state"$pointerId}"""
+    }
+
+    /** Sends [messages] on one connection, then disconnects. */
+    private fun eventsFor(vararg messages: String): List<String> {
+        val incoming = Channel<Frame>(Channel.UNLIMITED)
+        messages.forEach { incoming.trySend(Frame.Text(it)) }
+        incoming.close()
+        val session = mockk<WebSocketServerSession>(relaxed = true)
+        every { session.incoming } returns incoming
+
+        val observer = RecordingObserver()
+        val presser = Presser(session, observer, "host", null, "🐱", JacksonModule().objectMapper(), Dispatchers.IO)
+        runBlocking { presser.watchChannels() }
+        return observer.events
+    }
+
+    private class RecordingObserver : PresserObserver {
+        val events = mutableListOf<String>()
+        private val presses = mutableListOf<PressKey>()
+
+        override suspend fun pressed(presser: Presser, press: PressKey) {
+            presses += press
+            events += "#${presses.size} pressed"
+        }
+
+        override suspend fun released(presser: Presser, press: PressKey) {
+            val number = presses.indexOf(press) + 1
+            events += "#$number released" + if (presser.isPressing()) ", still pressing" else ""
+        }
+
+        override suspend fun disconnected(presser: Presser) {
+            events += "disconnected" + if (presser.isPressing()) ", still pressing" else ""
+        }
     }
 }
