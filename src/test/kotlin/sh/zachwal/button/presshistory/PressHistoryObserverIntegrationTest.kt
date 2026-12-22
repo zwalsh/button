@@ -15,6 +15,7 @@ import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.Press
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import java.time.Instant
 import java.time.temporal.ChronoUnit.MICROS
@@ -30,6 +31,7 @@ import kotlin.time.Duration.Companion.seconds
 class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
     private lateinit var pressDAO: PressDAO
     private lateinit var contactDAO: ContactDAO
+    private val press = PressKey()
 
     @BeforeEach
     fun setup() {
@@ -88,11 +90,11 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
         val observer = PressHistoryObserver(pressDAO)
         val presser = presser(contact, observer)
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         // let the insert finish first
         waitForPress(contact)
         val before = Instant.now()
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.released(presser, press) }
         val after = Instant.now()
         // a disconnect after the release must not move released_at
         Thread.sleep(50)
@@ -119,11 +121,11 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
         val presser = presser(contact, observer)
 
         val beforePress = Instant.now()
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         val afterPress = Instant.now()
         assertThat(insertStarted.await(5, SECONDS)).isTrue()
         val before = Instant.now()
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.released(presser, press) }
         val after = Instant.now()
         assertThat(pressDAO.allPressesForContact(contact.id).toList()).isEmpty()
 
@@ -142,7 +144,7 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
         val observer = PressHistoryObserver(pressDAO)
         val presser = presser(contact, observer)
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         val before = Instant.now()
         observer.shutDown(5.seconds)
         val after = Instant.now()
@@ -154,28 +156,31 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
     }
 
     @Test
-    fun `a second press before a release closes the first press at the second press's time`() {
-        val contact = contactDAO.createContact("Heidi", "+15550000104")
-        val observer = PressHistoryObserver(pressDAO)
-        val presser = presser(contact, observer)
+    fun `each finger's release closes its own press, in either order`() {
+        listOf(listOf(0, 1), listOf(1, 0)).forEachIndexed { i, releaseOrder ->
+            val contact = contactDAO.createContact("Heidi", "+1555000020$i")
+            val observer = PressHistoryObserver(pressDAO)
+            val presser = presser(contact, observer)
+            val fingers = listOf(PressKey(1), PressKey(2))
 
-        // two fingers: A down, B down, A up, B up
-        runBlocking { observer.pressed(presser) }
-        Thread.sleep(5)
-        runBlocking { observer.pressed(presser) }
-        Thread.sleep(5)
-        val before = Instant.now()
-        runBlocking { observer.released(presser) }
-        val after = Instant.now()
-        runBlocking { observer.released(presser) }
+            fingers.forEach {
+                runBlocking { observer.pressed(presser, it) }
+                Thread.sleep(5)
+            }
+            val windows = releaseOrder.associateWith { finger ->
+                val before = Instant.now()
+                runBlocking { observer.released(presser, fingers[finger]) }
+                window(before, Instant.now()).also { Thread.sleep(5) }
+            }
 
-        val (first, second) = awaitAllReleased(contact, 2)
-        assertThat(first.releasedAt).isEqualTo(second.time)
-        assertThat(second.releasedAt).isIn(window(before, after))
+            awaitAllReleased(contact, 2).forEachIndexed { finger, row ->
+                assertThat(row.releasedAt).isIn(windows.getValue(finger))
+            }
+        }
     }
 
     @Test
-    fun `a second press is recorded while the first press's insert is still running`() {
+    fun `a second finger's press is recorded while the first one's insert is still running`() {
         val contact = contactDAO.createContact("Ivan", "+15550000105")
         val firstInsertStarted = CountDownLatch(1)
         val finishFirstInsert = CountDownLatch(1)
@@ -190,70 +195,65 @@ class PressHistoryObserverIntegrationTest(private val jdbi: Jdbi) {
         }
         val observer = PressHistoryObserver(slowFirstInsertDAO)
         val presser = presser(contact, observer)
+        val first = PressKey(1)
+        val second = PressKey(2)
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, first) }
         assertThat(firstInsertStarted.await(5, SECONDS)).isTrue()
-        runBlocking { observer.pressed(presser) }
-
-        // the second press is inserted without waiting for the first
+        runBlocking { observer.pressed(presser, second) }
         waitForPress(contact)
-        val second = pressDAO.allPressesForContact(contact.id).toList().single()
-        assertThat(second.releasedAt).isNull()
+        runBlocking { observer.released(presser, second) }
+        // only the second press is in the table so far
+        val secondRow = awaitReleased(contact)
 
+        val before = Instant.now()
+        runBlocking { observer.released(presser, first) }
+        val after = Instant.now()
         finishFirstInsert.countDown()
-        val first = run {
-            val deadline = System.currentTimeMillis() + 5000
-            while (System.currentTimeMillis() < deadline) {
-                val released = pressDAO.allPressesForContact(contact.id).toList().firstOrNull { it.releasedAt != null }
-                if (released != null) return@run released
-                Thread.sleep(10)
-            }
-            throw AssertionError("First press was never released")
-        }
-        assertThat(first.id).isNotEqualTo(second.id)
-        assertThat(first.releasedAt).isEqualTo(second.time)
 
-        runBlocking { observer.released(presser) }
-        val presses = awaitAllReleased(contact, 2)
-        assertThat(presses.map { it.id }).containsExactly(first.id, second.id).inOrder()
+        val rows = awaitAllReleased(contact, 2)
+        assertThat(rows.single { it.id != secondRow.id }.releasedAt).isIn(window(before, after))
+        assertThat(rows.single { it.id == secondRow.id }).isEqualTo(secondRow)
     }
 
     @Test
-    fun `disconnect after a second press closes both presses`() {
+    fun `disconnect closes every open press of that person only`() {
         val contact = contactDAO.createContact("Judy", "+15550000106")
+        val other = contactDAO.createContact("Liam", "+15550000108")
         val observer = PressHistoryObserver(pressDAO)
         val presser = presser(contact, observer)
 
-        runBlocking { observer.pressed(presser) }
-        Thread.sleep(5)
-        runBlocking { observer.pressed(presser) }
-        Thread.sleep(5)
+        runBlocking {
+            observer.pressed(presser, PressKey(1))
+            observer.pressed(presser, PressKey(2))
+            observer.pressed(presser(other, observer), PressKey(1))
+        }
+        waitForPress(other)
         val before = Instant.now()
         runBlocking { observer.disconnected(presser) }
         val after = Instant.now()
 
-        val (first, second) = awaitAllReleased(contact, 2)
-        assertThat(first.releasedAt).isEqualTo(second.time)
-        assertThat(second.releasedAt).isIn(window(before, after))
+        awaitAllReleased(contact, 2).forEach { assertThat(it.releasedAt).isIn(window(before, after)) }
+        assertThat(pressDAO.allPressesForContact(other.id).toList().single().releasedAt).isNull()
     }
 
     @Test
-    fun `shutdown after a second press closes both presses`() {
+    fun `shutdown closes every open press`() {
         val contact = contactDAO.createContact("Karl", "+15550000107")
         val observer = PressHistoryObserver(pressDAO)
         val presser = presser(contact, observer)
 
-        runBlocking { observer.pressed(presser) }
-        Thread.sleep(5)
-        runBlocking { observer.pressed(presser) }
-        Thread.sleep(5)
+        runBlocking {
+            observer.pressed(presser, PressKey(1))
+            observer.pressed(presser, PressKey(2))
+        }
         val before = Instant.now()
         observer.shutDown(5.seconds)
         val after = Instant.now()
 
         // shutDown waits for in-flight work, so no polling is needed
-        val (first, second) = pressDAO.allPressesForContact(contact.id).toList()
-        assertThat(first.releasedAt).isEqualTo(second.time)
-        assertThat(second.releasedAt).isIn(window(before, after))
+        val presses = pressDAO.allPressesForContact(contact.id).toList()
+        assertThat(presses).hasSize(2)
+        presses.forEach { assertThat(it.releasedAt).isIn(window(before, after)) }
     }
 }

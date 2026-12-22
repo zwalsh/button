@@ -55,8 +55,8 @@ class SnapshotTest {
         val manager = PresserManager(dailyStatsService)
         manager.addPresser(presser1)
         manager.addPresser(anonymousPresser)
-        manager.pressed(presser1)
-        manager.pressed(anonymousPresser)
+        manager.pressed(presser1, PressKey())
+        manager.pressed(anonymousPresser, PressKey())
 
         manager.addPresser(newPresser)
 
@@ -81,8 +81,8 @@ class SnapshotTest {
         val manager = PresserManager(dailyStatsService)
         manager.addPresser(authenticatedPresser)
         manager.addPresser(anonymousPresser)
-        manager.pressed(authenticatedPresser)
-        manager.pressed(anonymousPresser)
+        manager.pressed(authenticatedPresser, PressKey())
+        manager.pressed(anonymousPresser, PressKey())
 
         manager.addPresser(newPresser)
 

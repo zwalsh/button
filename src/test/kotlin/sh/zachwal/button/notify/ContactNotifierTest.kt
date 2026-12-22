@@ -21,6 +21,7 @@ import sh.zachwal.button.db.jdbi.Notification
 import sh.zachwal.button.db.jdbi.NotificationPreferences
 import sh.zachwal.button.db.jdbi.contact
 import sh.zachwal.button.home.TOKEN_PARAMETER
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.sms.ControlledContactMessagingService
 import sh.zachwal.button.sms.MessageQueued
@@ -87,7 +88,7 @@ internal class ContactNotifierTest {
             jackieContact.id to 10
         )
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
         // Jackie should be notified before Zach
         coVerify(timeout = 2000, ordering = Ordering.ORDERED) {
@@ -110,7 +111,7 @@ internal class ContactNotifierTest {
             // zeroPressContact.id not present, should default to 0
         )
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
         // zeroPressContact should be notified last
         coVerify(timeout = 2000, ordering = Ordering.ORDERED) {
@@ -129,7 +130,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(zachContact, jackieContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(timeout = 2000) {
@@ -147,7 +148,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(zachContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
         val message = slot<String>()
         coVerify(timeout = 2000) {
@@ -169,7 +170,7 @@ internal class ContactNotifierTest {
         assertDoesNotThrow {
             runBlocking {
                 withTimeout(timeMillis = 500) {
-                    notifier.pressed(presser)
+                    notifier.pressed(presser, PressKey())
                 }
             }
         }
@@ -183,7 +184,7 @@ internal class ContactNotifierTest {
         every { notificationDAO.getLatestNotification() } returns Notification(1, almostOneDayAgo)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(exactly = 0, timeout = 1000) {
@@ -197,7 +198,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(zachContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(timeout = 2000) {
@@ -215,7 +216,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(zachContact, disabledContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
@@ -237,7 +238,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(zachContact, snoozedContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
@@ -259,7 +260,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(expiredSnoozeContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(timeout = 2000) { messagingService.sendMessage(expiredSnoozeContact, any()) }
@@ -285,7 +286,7 @@ internal class ContactNotifierTest {
         every { contactDao.selectActiveContacts() } returns listOf(zachContact, quietContact)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
@@ -461,7 +462,7 @@ internal class ContactNotifierTest {
         every { notificationDAO.getLatestNotification() } returns Notification(1, overOneDayAgo)
 
         runBlocking {
-            notifier.pressed(presser)
+            notifier.pressed(presser, PressKey())
         }
 
         verify(timeout = 1000) { notificationDAO.createNotification() }

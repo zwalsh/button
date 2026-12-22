@@ -12,6 +12,7 @@ import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.Press
 import sh.zachwal.button.db.jdbi.contact
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import java.time.Instant
 import java.util.concurrent.CountDownLatch
@@ -24,6 +25,7 @@ internal class PressHistoryObserverTest {
 
     private val pressDAO = mockk<PressDAO>()
     private val observer = PressHistoryObserver(pressDAO)
+    private val press = PressKey()
 
     private fun presser(remoteHost: String = "127.0.0.1", contact: Contact? = null) = Presser(
         socketSession = mockk(relaxed = true),
@@ -48,7 +50,7 @@ internal class PressHistoryObserverTest {
         }
 
         runBlocking {
-            observer.pressed(presser)
+            observer.pressed(presser, press)
         }
         latch.countDown()
 
@@ -65,7 +67,7 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(1, Instant.now(), "", 1)
 
         runBlocking {
-            observer.pressed(presser)
+            observer.pressed(presser, press)
         }
 
         verify(timeout = 100) {
@@ -80,7 +82,7 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(1, Instant.now(), "", 1)
 
         runBlocking {
-            observer.pressed(presser)
+            observer.pressed(presser, press)
         }
 
         verify(timeout = 100) {
@@ -98,11 +100,11 @@ internal class PressHistoryObserverTest {
 
         runBlocking {
             // first will fail
-            observer.pressed(presser)
+            observer.pressed(presser, PressKey())
             // second should succeed
-            observer.pressed(presser)
+            observer.pressed(presser, PressKey())
             // third should succeed
-            observer.pressed(presser)
+            observer.pressed(presser, PressKey())
         }
 
         verify(timeout = 100, exactly = 3) {
@@ -116,9 +118,9 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         val before = Instant.now()
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.released(presser, press) }
         val after = Instant.now()
 
         verify(timeout = 1000) {
@@ -132,7 +134,7 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         runBlocking { observer.disconnected(presser) }
 
         verify(timeout = 1000) { pressDAO.markReleased(42, any()) }
@@ -144,9 +146,9 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         runBlocking {
-            observer.released(presser)
+            observer.released(presser, press)
             observer.disconnected(presser)
         }
 
@@ -163,10 +165,10 @@ internal class PressHistoryObserverTest {
             Press(2, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
-        runBlocking { observer.released(presser) }
-        runBlocking { observer.pressed(presser) }
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.pressed(presser, press) }
+        runBlocking { observer.released(presser, press) }
+        runBlocking { observer.pressed(presser, press) }
+        runBlocking { observer.released(presser, press) }
 
         verify(timeout = 1000) {
             pressDAO.markReleased(1, any())
@@ -196,10 +198,10 @@ internal class PressHistoryObserverTest {
         }
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         assertTrue(insertStarted.await(1000, MILLISECONDS))
         val before = Instant.now()
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.released(presser, press) }
         val after = Instant.now()
         Thread.sleep(100)
         verify(exactly = 0) { pressDAO.markReleased(any(), any()) }
@@ -223,8 +225,8 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking {
-            observer.pressed(presser)
-            observer.released(presser)
+            observer.pressed(presser, press)
+            observer.released(presser, press)
         }
         finishFirstInsert.countDown()
         verify(timeout = 1000) { pressDAO.markReleased(1, any()) }
@@ -244,32 +246,11 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking {
-            observer.pressed(presser)
-            observer.released(presser)
-            observer.pressed(presser)
+            observer.pressed(presser, press)
+            observer.released(presser, press)
+            observer.pressed(presser, press)
         }
-        runBlocking { observer.released(presser) }
-
-        verify(timeout = 1000) { pressDAO.markReleased(2, any()) }
-        Thread.sleep(100)
-        verify(exactly = 1) { pressDAO.markReleased(any(), any()) }
-    }
-
-    @Test
-    fun `a second press is recorded and closed when the press it replaces failed to insert`() {
-        val presser = presser()
-        every { pressDAO.createPressAtTime(any(), any(), any()) } throws
-            Exception("Oops!") andThen
-            Press(2, Instant.now(), "", null)
-        every { pressDAO.markReleased(any(), any()) } returns true
-
-        runBlocking { observer.pressed(presser) }
-        // let the first insert fail before the second press replaces it
-        verify(timeout = 1000, exactly = 1) { pressDAO.createPressAtTime(any(), any(), any()) }
-        runBlocking {
-            observer.pressed(presser)
-            observer.released(presser)
-        }
+        runBlocking { observer.released(presser, press) }
 
         verify(timeout = 1000) { pressDAO.markReleased(2, any()) }
         Thread.sleep(100)
@@ -288,12 +269,12 @@ internal class PressHistoryObserverTest {
         } andThen Press(2, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         // inserts run on two threads, so without this the second press could get the first press's id
         assertTrue(firstInsertStarted.await(1000, MILLISECONDS))
         runBlocking {
-            observer.released(presser)
-            observer.pressed(presser)
+            observer.released(presser, press)
+            observer.pressed(presser, PressKey())
         }
         finishFirstInsert.countDown()
 
@@ -308,7 +289,7 @@ internal class PressHistoryObserverTest {
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         val before = Instant.now()
         observer.shutDown(1.seconds)
         val after = Instant.now()
@@ -325,8 +306,8 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } returns true
 
         runBlocking {
-            observer.pressed(presser)
-            observer.released(presser)
+            observer.pressed(presser, press)
+            observer.released(presser, press)
         }
         observer.shutDown(1.seconds)
 
@@ -343,9 +324,9 @@ internal class PressHistoryObserverTest {
         }
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         val before = Instant.now()
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.released(presser, press) }
         val after = Instant.now()
         Thread {
             Thread.sleep(50)
@@ -359,43 +340,14 @@ internal class PressHistoryObserverTest {
     }
 
     @Test
-    fun `shutdown finishes closing a replaced press that is still waiting on its insert`() {
-        val presser = presser()
-        val firstInsertStarted = CountDownLatch(1)
-        val finishFirstInsert = CountDownLatch(1)
-        every { pressDAO.createPressAtTime(any(), any(), any()) } answers {
-            firstInsertStarted.countDown()
-            finishFirstInsert.await(1000, MILLISECONDS)
-            Press(1, Instant.now(), "", null)
-        } andThen Press(2, Instant.now(), "", null)
-        every { pressDAO.markReleased(any(), any()) } returns true
-
-        runBlocking { observer.pressed(presser) }
-        assertTrue(firstInsertStarted.await(1000, MILLISECONDS))
-        val before = Instant.now()
-        runBlocking { observer.pressed(presser) }
-        val after = Instant.now()
-        Thread {
-            Thread.sleep(50)
-            finishFirstInsert.countDown()
-        }.start()
-        observer.shutDown(1.seconds)
-
-        verify(exactly = 1) {
-            pressDAO.markReleased(1, match { !it.isBefore(before) && !it.isAfter(after) })
-            pressDAO.markReleased(2, match { !it.isBefore(after) })
-        }
-    }
-
-    @Test
     fun `a release after shutdown does not close the press again`() {
         val presser = presser()
         every { pressDAO.createPressAtTime(any(), any(), any()) } returns Press(42, Instant.now(), "", null)
         every { pressDAO.markReleased(any(), any()) } returns true
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         observer.shutDown(1.seconds)
-        runBlocking { observer.released(presser) }
+        runBlocking { observer.released(presser, press) }
 
         verify(exactly = 1) { pressDAO.markReleased(any(), any()) }
     }
@@ -404,7 +356,7 @@ internal class PressHistoryObserverTest {
     fun `a press after shutdown is not recorded`() {
         observer.shutDown(1.seconds)
 
-        runBlocking { observer.pressed(presser()) }
+        runBlocking { observer.pressed(presser(), press) }
 
         verify(exactly = 0) { pressDAO.createPressAtTime(any(), any(), any()) }
     }
@@ -417,7 +369,7 @@ internal class PressHistoryObserverTest {
             Press(42, Instant.now(), "", null)
         }
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         observer.shutDown(50.milliseconds)
 
         verify(exactly = 0) { pressDAO.markReleased(any(), any()) }
@@ -428,7 +380,7 @@ internal class PressHistoryObserverTest {
         val presser = presser()
         every { pressDAO.createPressAtTime(any(), any(), any()) } throws Exception("Oops!")
 
-        runBlocking { observer.pressed(presser) }
+        runBlocking { observer.pressed(presser, press) }
         observer.shutDown(1.seconds)
 
         verify(exactly = 0) { pressDAO.markReleased(any(), any()) }
@@ -444,8 +396,8 @@ internal class PressHistoryObserverTest {
         every { pressDAO.markReleased(any(), any()) } throws Exception("Oops!")
 
         runBlocking {
-            observer.pressed(first)
-            observer.pressed(second)
+            observer.pressed(first, PressKey())
+            observer.pressed(second, PressKey())
         }
         observer.shutDown(1.seconds)
 

@@ -58,6 +58,12 @@ class Presser constructor(
     // state snapshot messages where we only need the latest; capacity 2 so Snapshot and DailyStats can coexist
     private val dropOldestChannel = Channel<ServerMessage>(2, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
+    // Every press that hasn't ended, oldest first. Only the incoming coroutine touches this until it finishes.
+    private val openPresses = mutableListOf<PressKey>()
+
+    /** Whether any finger is still down. Observers can call this while they are being notified. */
+    fun isPressing(): Boolean = openPresses.isNotEmpty()
+
     suspend fun watchChannels() {
         val incoming = scope.launch {
             // handle incoming
@@ -79,6 +85,11 @@ class Presser constructor(
         // otherwise the socket never finishes closing and a client that left mid-press still counts as pressing.
         incoming.join()
         scope.cancel()
+        disconnected()
+    }
+
+    private suspend fun disconnected() {
+        openPresses.clear()
         observer.disconnected(this)
     }
 
@@ -92,7 +103,7 @@ class Presser constructor(
             is Text -> handleIncomingText(frame)
             else -> {
                 logger.info("Got unexpected frame: {}, disconnecting.", frame)
-                observer.disconnected(this@Presser)
+                disconnected()
                 socketSession.close(CloseReason(Codes.PROTOCOL_ERROR, "Invalid frame type"))
             }
         }
@@ -104,7 +115,7 @@ class Presser constructor(
             objectMapper.readValue<ClientMessage>(text)
         } catch (e: JsonProcessingException) {
             logger.error("Client sent unparseable message, disconnecting.", e)
-            observer.disconnected(this)
+            disconnected()
             // don't echo the client's text: a close reason is limited to 123 bytes
             socketSession.close(CloseReason(PROTOCOL_ERROR, "Invalid message"))
             scope.cancel("Client sent unparseable message, disconnecting.", e)
@@ -118,9 +129,42 @@ class Presser constructor(
 
     private suspend fun handlePressStateChanged(pressStateChanged: PressStateChanged) {
         when (pressStateChanged.state) {
-            PressState.PRESSING -> observer.pressed(this)
-            PressState.RELEASED -> observer.released(this)
+            PressState.PRESSING -> startPress(PressKey(pressStateChanged.pointerId))
+            PressState.RELEASED -> endPress(pressStateChanged.pointerId)
         }
+    }
+
+    private suspend fun startPress(press: PressKey) {
+        val replaced = when {
+            press.pointerId != null && openPresses.any { it.pointerId == press.pointerId } -> {
+                logger.warn("Pointer ${press.pointerId} from $remoteHost pressed again without a release, closing its old press")
+                openPresses.first { it.pointerId == press.pointerId }
+            }
+            openPresses.size >= MAX_OPEN_PRESSES -> {
+                logger.warn("$remoteHost has ${openPresses.size} open presses, closing the oldest")
+                openPresses.first()
+            }
+            else -> null
+        }
+        // Add the new press before ending the old one, so the person never stops pressing in between
+        openPresses.add(press)
+        if (replaced != null) {
+            openPresses.remove(replaced)
+            observer.released(this, replaced)
+        }
+        observer.pressed(this, press)
+    }
+
+    private suspend fun endPress(pointerId: Long?) {
+        // Without a pointerId there is no telling which finger lifted, so end the newest such press
+        val press = openPresses.lastOrNull { it.pointerId == pointerId }
+        if (press == null) {
+            // Normal when a finger was held through a reconnect: its press ended with the old connection
+            logger.debug("Ignoring release from $remoteHost with no open press")
+            return
+        }
+        openPresses.remove(press)
+        observer.released(this, press)
     }
 
     suspend fun updatePressingCount(count: Int) {
@@ -146,4 +190,9 @@ class Presser constructor(
     fun name(): String = name
 
     fun remote(): String = socketSession.call.request.remote()
+
+    companion object {
+        // More than anyone has fingers; stops a misbehaving client from growing memory
+        internal const val MAX_OPEN_PRESSES = 20
+    }
 }

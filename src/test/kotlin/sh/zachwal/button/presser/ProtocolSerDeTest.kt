@@ -24,6 +24,20 @@ internal class ProtocolSerDeTest {
         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
 
     @Test
+    fun `client messages parse with and without a pointerId`() {
+        val productionMapper = JacksonModule().objectMapper()
+        val expected = mapOf(
+            """{"type":"PressStateChanged","state":"PRESSING"}""" to PressStateChanged(PressState.PRESSING),
+            """{"type":"PressStateChanged","state":"PRESSING","pointerId":0}""" to PressStateChanged(PressState.PRESSING, 0),
+            """{"type":"PressStateChanged","state":"RELEASED","pointerId":-1}""" to PressStateChanged(PressState.RELEASED, -1),
+            """{"type":"PressStateChanged","state":"RELEASED","pointerId":4294967296}""" to
+                PressStateChanged(PressState.RELEASED, 4294967296),
+        )
+
+        expected.forEach { (json, message) -> assertEquals(message, productionMapper.readValue<ClientMessage>(json)) }
+    }
+
+    @Test
     fun `serialize and deserialize client PressStateChanged`() {
         val msg: ClientMessage = PressStateChanged(PressState.PRESSING)
         val json = mapper.writeValueAsString(msg)

@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.PressDAO
 import sh.zachwal.button.db.jdbi.Press
+import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
 import sh.zachwal.button.presser.PresserObserver
 import java.time.Instant
@@ -42,7 +43,9 @@ class PressHistoryObserver @Inject constructor(
     private val job = SupervisorJob()
     private val scope = CoroutineScope(threadPool.asCoroutineDispatcher() + job)
 
-    private val openPresses = ConcurrentHashMap<Presser, Deferred<Press>>()
+    private class OpenPress(val presser: Presser, val insert: Deferred<Press>)
+
+    private val openPresses = ConcurrentHashMap<PressKey, OpenPress>()
 
     // Work is submitted to the pool only through the gate, so nothing is submitted after shutDown closes it
     private val gate = ShutdownGate()
@@ -55,13 +58,13 @@ class PressHistoryObserver @Inject constructor(
         )
     }
 
-    override suspend fun pressed(presser: Presser) {
+    override suspend fun pressed(presser: Presser, press: PressKey) {
         // Press & release times are server-controlled rather than db-controlled because the writes happen async
         // via a queue in order to not block the caller.
         // This time is as close as possible to when the user actually pressed.
         val pressedAt = Instant.now()
         val recorded = gate.runIfOpen {
-            val newPress = scope.async {
+            val insert = scope.async {
                 try {
                     pressDAO.createPressAtTime(presser.remoteHost, presser.contact?.id, pressedAt)
                 } catch (e: Exception) {
@@ -69,28 +72,27 @@ class PressHistoryObserver @Inject constructor(
                     throw e
                 }
             }
-            // A presser holds one open press, so a second finger replaces the first finger's press. Close the old
-            // press now, or it would never get a release time.
-            openPresses.put(presser, newPress)?.let { replaced -> closeOnceInserted(replaced, pressedAt) }
+            openPresses[press] = OpenPress(presser, insert)
         }
         if (!recorded) {
             logger.info("Shutting down, not recording press from ${presser.remoteHost} at $pressedAt")
         }
     }
 
-    override suspend fun released(presser: Presser) {
-        closeOpenPress(presser)
+    override suspend fun released(presser: Presser, press: PressKey) {
+        closeOpenPresses(listOf(press))
     }
 
     override suspend fun disconnected(presser: Presser) {
-        closeOpenPress(presser)
+        closeOpenPresses(openPresses.filterValues { it.presser === presser }.keys)
     }
 
-    private fun closeOpenPress(presser: Presser) {
+    private fun closeOpenPresses(presses: Collection<PressKey>) {
         val releasedAt = Instant.now()
         gate.runIfOpen {
-            val pendingPress = openPresses.remove(presser) ?: return@runIfOpen
-            closeOnceInserted(pendingPress, releasedAt)
+            presses.forEach { press ->
+                openPresses.remove(press)?.let { closeOnceInserted(it.insert, releasedAt) }
+            }
         }
     }
 
@@ -117,7 +119,7 @@ class PressHistoryObserver @Inject constructor(
         logger.info("Shutdown started: closing open presses")
         gate.close()
         val shutdownAt = Instant.now()
-        val presses = openPresses.toMap()
+        val presses = openPresses.values.toList()
         openPresses.clear()
         logger.info("Closing ${presses.size} open presses at $shutdownAt")
 
@@ -127,7 +129,7 @@ class PressHistoryObserver @Inject constructor(
         if (!finished) {
             logger.warn("Timed out after $timeout waiting for in-flight inserts and releases")
         }
-        presses.forEach { (presser, pendingPress) -> closeAtShutdown(presser, pendingPress, shutdownAt) }
+        presses.forEach { closeAtShutdown(it.presser, it.insert, shutdownAt) }
 
         threadPool.shutdownNow()
         logger.info("Shutdown finished in ${(System.nanoTime() - startNanos) / 1_000_000}ms")
