@@ -29,6 +29,18 @@ class ContactDAOTest(private val jdbi: Jdbi) {
     }
 
     @Test
+    fun `findContactByPhoneNumber returns the matching contact`() {
+        val contact = dao.createContact("Alice", "+15550001")
+        dao.createContact("Bob", "+15550002")
+        assertThat(dao.findContactByPhoneNumber("+15550001")).isEqualTo(contact)
+    }
+
+    @Test
+    fun `findContactByPhoneNumber returns null when there is no match`() {
+        assertThat(dao.findContactByPhoneNumber("+15550001")).isNull()
+    }
+
+    @Test
     fun `updateNotificationsEnabled disables notifications`() {
         val contact = dao.createContact("Alice", "+15550001")
         val updated = dao.updateNotificationsEnabled(contact.id, false)

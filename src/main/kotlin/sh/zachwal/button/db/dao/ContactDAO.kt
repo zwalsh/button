@@ -27,6 +27,15 @@ interface ContactDAO {
 
     @SqlQuery(
         """
+            select *
+            from public.contact
+            where phone_number = ?
+        """
+    )
+    fun findContactByPhoneNumber(phoneNumber: String): Contact?
+
+    @SqlQuery(
+        """
             select * from public.contact where active order by created_date;
         """
     )

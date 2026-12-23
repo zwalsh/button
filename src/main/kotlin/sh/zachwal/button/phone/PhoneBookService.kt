@@ -7,12 +7,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import org.jdbi.v3.core.statement.UnableToExecuteStatementException
+import org.slf4j.LoggerFactory
 import sh.zachwal.button.config.MessagingConfig
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.sms.InvalidNumber
 import sh.zachwal.button.sms.MessagingService
 import sh.zachwal.button.sms.ValidNumber
+import java.sql.SQLException
 import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
@@ -24,12 +27,16 @@ class InvalidNumberException(val invalidNumber: InvalidNumber) : Exception(inval
 // response and keeps using this form as its number-validity oracle instead of adapting.
 private val SHADOWBANNED_NAMES = setOf("test")
 
+private const val UNIQUE_VIOLATION = "23505"
+
 @Singleton
 class PhoneBookService @Inject constructor(
     private val messagingService: MessagingService,
     private val contactDAO: ContactDAO,
     private val messagingConfig: MessagingConfig,
 ) {
+
+    private val logger = LoggerFactory.getLogger(PhoneBookService::class.java)
 
     private val threadPool = Executors.newFixedThreadPool(
         1,
@@ -49,14 +56,25 @@ class PhoneBookService @Inject constructor(
         )
     }
 
+    /**
+     * Creates a contact for [number]. If the number is already registered, returns the existing contact
+     * unchanged: anyone can submit the form, so a repeat signup must not rename or reactivate a contact.
+     */
     suspend fun register(name: String, number: String): Contact {
         val validNumber = when (val validated = messagingService.validateNumber(number)) {
             is InvalidNumber -> throw InvalidNumberException(validated)
             is ValidNumber -> validated.validNumber
         }
 
-        // TODO check if phone number already exists
-        val contact = contactDAO.createContact(name, validNumber)
+        // Rely on the unique index rather than checking first, so a double-submitted form is handled too
+        val contact = try {
+            contactDAO.createContact(name, validNumber)
+        } catch (e: UnableToExecuteStatementException) {
+            if ((e.cause as? SQLException)?.sqlState != UNIQUE_VIOLATION) throw e
+            val existing = contactDAO.findContactByPhoneNumber(validNumber) ?: throw e
+            logger.info("Signup for a number that is already registered, contact id={}", existing.id)
+            return existing
+        }
 
         val finalContact = if (name.trim().lowercase() in SHADOWBANNED_NAMES) {
             contactDAO.updateContactStatus(contact.id, false) ?: contact
