@@ -115,4 +115,28 @@ interface PressDAO {
         """
     )
     fun countByContactBetween(start: Instant, end: Instant): Map<Int, Long>
+
+    /**
+     * How long each person has pressed since [dayStart], in milliseconds. A person's overlapping presses count once,
+     * and presses that began before [dayStart] count only from then. Presses with no released_at are skipped.
+     *
+     * People are identified by contact id, or by remote when there is no contact. [searchFrom] is the earliest press
+     * start to look at, so the query can use the index on time.
+     */
+    @KeyColumn("person")
+    @ValueColumn("millis")
+    @SqlQuery(
+        """
+        select person, cast(sum(extract(epoch from upper(pressing) - lower(pressing))) * 1000 as bigint) as millis
+        from (
+            select coalesce(cast(contact_id as text), remote) as person,
+                unnest(range_agg(tstzrange(greatest(time, :dayStart), released_at))) as pressing
+            from public.press
+            where time >= :searchFrom and released_at > :dayStart and released_at > time
+            group by person
+        ) merged
+        group by person
+        """
+    )
+    fun pressMillisByPersonSince(dayStart: Instant, searchFrom: Instant): Map<String, Long>
 }

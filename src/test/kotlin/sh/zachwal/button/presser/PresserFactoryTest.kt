@@ -18,6 +18,7 @@ class PresserFactoryTest {
     private val factory = PresserFactory(
         presserManager = mockk(relaxed = true),
         dailyStatsService = mockk(relaxed = true),
+        dailyPressTimeService = mockk(relaxed = true),
         presserHistoryObserver = mockk<PressHistoryObserver>(relaxed = true),
         contactNotifier = mockk<ContactNotifier>(relaxed = true),
         pressLogger = mockk<PressLogger>(relaxed = true),

@@ -2,7 +2,7 @@
 
 Goal: track total press time alongside press count, show today's total as a live timer in the UI, and add it to Wrapped for 2027.
 
-Next up: 4 (check prod data around 2026-12-27). Step 3 (startup sweep) is deferred until the data shows a need.
+Next up: send today's total to clients (step 5). Step 3 (startup sweep) is deferred until the data shows a need.
 
 Deadline to keep in mind: Wrapped 2027 needs the full year, so steps 1–2 had to be live before 2027-01-01 (done: live since 2026-12-20).
 
@@ -29,13 +29,15 @@ Not building this unless step 4 shows a need. The sweep would only log presses l
 ## 4. Watch prod data
 Count only presses after 2026-12-21 22:58 EST, when each finger got its own press (#148, see `multi-touch-press-plan.md`). Before that, two fingers on the button left presses open or cut their durations short.
 
-- [ ] First check around 2026-12-27, leaving time for fixes before 2027 starts: share of presses with no release time, duration distribution, outliers (e.g., presses lasting hours)
+- [x] First check (done 2026-12-23: basically working since the multi-touch fixes went live on 2026-12-21): share of presses with no release time, duration distribution, outliers (e.g., presses lasting hours)
 - [ ] Compare presses with no release time against restarts and the "Shutdown finished" lines in the server's journal. Clustered around crashes: reconsider step 3. Spread out: look at release handling or the client instead
 - [ ] Add observability or error handling only where the data shows it's needed
 
 ## 5. UI timer
-- [ ] Server keeps today's total press time in memory (like `DailyStatsService`) and sends it in a backward-compatible protocol message
-- [ ] Client counts up between updates by adding concurrent presser count × elapsed time each frame, then corrects to the server's total on each update
+- [x] Server keeps today's press time per person in memory (`DailyPressTimeService`). Two fingers count once, and so do two tabs of someone signed in (signed-out people are tracked per connection), a press held across midnight is split, and today's time is reloaded from `press` after a restart
+- [ ] After a few days in production, compare the "Final press time for" log line for each day with `press` (`PressDAO.pressMillisByPersonSince` has the query; also cap it at the end of the day). "Press time today" is logged every minute while it changes
+- [ ] Server sends today's total and the number of people pressing in a backward-compatible protocol message
+- [ ] Client counts up between updates by adding the number of people pressing × elapsed time each frame, then corrects to the server's total on each update
 - [ ] Test locally: many pressers, flaky network or reconnects, tab in the background, server restart, rollover at midnight
 
 ## 6. Wrapped 2027
