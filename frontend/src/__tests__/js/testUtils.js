@@ -18,9 +18,10 @@ export function makeMockPill({ x, y, w = 40, h = 40, vx = 0, vy = 0, initialized
   };
 }
 
-// jsdom has no PointerEvent, so add the pointerId to a plain event
-export function firePointer(target, type, pointerId) {
+// jsdom has no PointerEvent, so add its fields to a plain event
+export function firePointer(target, type, pointerId, pointerType) {
   const event = new Event(type, { bubbles: true });
   event.pointerId = pointerId;
+  event.pointerType = pointerType;
   target.dispatchEvent(event);
 }
