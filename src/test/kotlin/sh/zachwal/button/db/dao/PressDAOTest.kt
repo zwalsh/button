@@ -117,4 +117,50 @@ class PressDAOTest(private val jdbi: Jdbi) {
     fun `markReleased returns false for unknown press`() {
         assertThat(pressDAO.markReleased(-1, Instant.now())).isFalse()
     }
+
+    private val dayStart = Instant.parse("2026-12-23T05:00:00Z")
+
+    private fun createReleasedPress(remote: String, contactId: Int?, startSecond: Long, endSecond: Long) {
+        val press = pressDAO.createPressAtTime(remote, contactId, dayStart.plusSeconds(startSecond))
+        pressDAO.markReleased(press.id, dayStart.plusSeconds(endSecond))
+    }
+
+    private fun pressMillis() = pressDAO.pressMillisByPersonSince(dayStart, dayStart.minus(1, ChronoUnit.DAYS))
+
+    @Test
+    fun `pressMillisByPersonSince merges a person's overlapping presses`() {
+        createReleasedPress("remote", null, 0, 10)
+        createReleasedPress("remote", null, 5, 15)
+        createReleasedPress("remote", null, 6, 7)
+        createReleasedPress("remote", null, 100, 101)
+
+        assertThat(pressMillis()).containsExactly("remote", 16_000L)
+    }
+
+    @Test
+    fun `pressMillisByPersonSince counts only time since the start of the day`() {
+        createReleasedPress("across", null, -60, 5)
+        createReleasedPress("yesterday", null, -60, -5)
+        createReleasedPress("too long ago", null, -100_000, 5)
+
+        assertThat(pressMillis()).containsExactly("across", 5_000L)
+    }
+
+    @Test
+    fun `pressMillisByPersonSince skips presses with no usable end`() {
+        pressDAO.createPressAtTime("open", null, dayStart.plusSeconds(1))
+        createReleasedPress("ends before it starts", null, 10, 5)
+
+        assertThat(pressMillis()).isEmpty()
+    }
+
+    @Test
+    fun `pressMillisByPersonSince identifies people by contact, then by remote`() {
+        val contact = contactDAO.createContact("Erin", "+15550000007")
+        createReleasedPress("home", contact.id, 0, 2)
+        createReleasedPress("phone", contact.id, 10, 13)
+        createReleasedPress("home", null, 0, 4)
+
+        assertThat(pressMillis()).containsExactly(contact.id.toString(), 5_000L, "home", 4_000L)
+    }
 }
