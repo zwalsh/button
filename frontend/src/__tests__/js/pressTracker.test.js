@@ -101,4 +101,66 @@ describe('trackPresses', () => {
     window.dispatchEvent(new Event('pagehide'));
     expect(onRelease).toHaveBeenCalledWith(1, 0);
   });
+
+  describe('when the browser never reports the end of a touch', () => {
+    let captureMessage;
+
+    beforeEach(() => {
+      captureMessage = vi.fn();
+      vi.stubGlobal('Sentry', { captureMessage });
+    });
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    function fireTouch(type, fingersLeft) {
+      const event = new Event(type, { bubbles: true });
+      event.touches = Array.from({ length: fingersLeft }, (_, identifier) => ({ identifier }));
+      button.dispatchEvent(event);
+    }
+
+    it.each(['touchend', 'touchcancel'])('ends and reports leftover presses on %s once no fingers are left', (type) => {
+      [11, 12, 13].forEach((id) => firePointer(button, 'pointerdown', id, 'touch'));
+      firePointer(button, 'pointerup', 12);
+      fireTouch(type, 0);
+
+      expect(onRelease.mock.calls).toEqual([[12, 2], [11, 1], [13, 0]]);
+      expect(captureMessage).toHaveBeenCalledTimes(2);
+
+      firePointer(button, 'pointerup', 11); // a late one changes nothing
+      expect(onRelease).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps every press while any finger is left', () => {
+      firePointer(button, 'pointerdown', 11, 'touch');
+      firePointer(button, 'pointerdown', 12, 'touch');
+      fireTouch('touchend', 1);
+      expect(onRelease).not.toHaveBeenCalled();
+      expect(captureMessage).not.toHaveBeenCalled();
+
+      // Lift them, since this tracker keeps listening to window in later tests
+      firePointer(button, 'pointerup', 11);
+      firePointer(button, 'pointerup', 12);
+    });
+
+    it('reports nothing after a normal release', () => {
+      firePointer(button, 'pointerdown', 11, 'touch');
+      firePointer(button, 'pointerup', 11);
+      fireTouch('touchend', 0);
+      expect(onRelease).toHaveBeenCalledTimes(1);
+      expect(captureMessage).not.toHaveBeenCalled();
+    });
+
+    it('leaves a mouse press alone', () => {
+      firePointer(button, 'pointerdown', 1, 'mouse');
+      fireTouch('touchend', 0);
+      expect(onRelease).not.toHaveBeenCalled();
+    });
+
+    it('still ends the press if Sentry did not load', () => {
+      vi.stubGlobal('Sentry', undefined);
+      firePointer(button, 'pointerdown', 11, 'touch');
+      fireTouch('touchend', 0);
+      expect(onRelease).toHaveBeenCalledWith(11, 0);
+    });
+  });
 });
