@@ -45,6 +45,11 @@ fun HEAD.sentryScript() {
             +"""
                 Sentry.init({
                   environment: "$jsEnv",
+                  // Browsers reject a promise when they skip a page transition. Navigation still works.
+                  ignoreErrors: [
+                    "ViewTransition opt-in disabled",
+                    "Skipping view transition because skipTransition() was called",
+                  ],
                 });
             """.trimIndent()
         }
