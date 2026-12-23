@@ -133,10 +133,16 @@ class DailyPressTimeService @Inject constructor(
         if (pressTime == lastLogged) return
         lastLogged = pressTime
         logger.info(
-            "Press time today: total={}ms, people={}, pressing={}",
-            pressTime.total.toMillis(), pressTime.byPerson.size, pressTime.peoplePressing
+            "Press time today: total={}, people={}, pressing={}",
+            formatHms(pressTime.total), pressTime.byPerson.size, pressTime.peoplePressing
         )
     }
+
+    // Hours keep counting past 24, since the total adds up everyone's time
+    private fun formatHms(duration: Duration): String =
+        "%d:%02d:%02d.%02d".format(
+            duration.toHours(), duration.toMinutesPart(), duration.toSecondsPart(), duration.toMillisPart() / 10
+        )
 
     private suspend fun stop(presser: Presser) = mutex.withLock {
         val now = clock.instant()
