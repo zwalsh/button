@@ -100,7 +100,8 @@ class DailyPressTimeService @Inject constructor(
     }
 
     override suspend fun pressed(presser: Presser, press: PressKey) = mutex.withLock {
-        val now = rollOverIfNewDay()
+        val now = clock.instant()
+        rollOverIfNewDay(now)
         people.getOrPut(personId(presser)) { PersonPressTime() }.start(presser, now)
     }
 
@@ -116,7 +117,8 @@ class DailyPressTimeService @Inject constructor(
     }
 
     suspend fun currentPressTime(): DailyPressTimeSnapshot = mutex.withLock {
-        val now = rollOverIfNewDay()
+        val now = clock.instant()
+        rollOverIfNewDay(now)
         val byPerson = people.mapValues { (_, person) -> person.total(now) }
         DailyPressTimeSnapshot(
             total = byPerson.values.fold(Duration.ZERO, Duration::plus),
@@ -137,17 +139,17 @@ class DailyPressTimeService @Inject constructor(
     }
 
     private suspend fun stop(presser: Presser) = mutex.withLock {
-        val now = rollOverIfNewDay()
+        val now = clock.instant()
+        rollOverIfNewDay(now)
         people[personId(presser)]?.stop(presser, now)
         Unit
     }
 
     /**
      * On a new day, forgets yesterday's time and restarts the clock at midnight for anyone still pressing. Every
-     * operation starts with this, so no timer is needed. Returns the current time. Call only while holding [mutex].
+     * operation starts with this, so no timer is needed. Call only while holding [mutex].
      */
-    private fun rollOverIfNewDay(): Instant {
-        val now = clock.instant()
+    private fun rollOverIfNewDay(now: Instant) {
         val today = now.atZone(clock.zone).toLocalDate()
         // isAfter, so a clock that moves back across midnight doesn't throw away the day
         if (today.isAfter(trackingDate)) {
@@ -163,7 +165,6 @@ class DailyPressTimeService @Inject constructor(
             }
             trackingDate = today
         }
-        return now
     }
 
     private fun loadPeople(date: LocalDate): MutableMap<String, PersonPressTime> {
