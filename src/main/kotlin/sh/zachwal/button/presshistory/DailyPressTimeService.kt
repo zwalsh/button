@@ -35,6 +35,35 @@ data class DailyPressTimeSnapshot(
 )
 
 /**
+ * One person's press time today. The clock runs while any of their connections is pressing.
+ *
+ * Not thread-safe: [DailyPressTimeService] only uses it while holding its lock.
+ */
+private class PersonPressTime(var completed: Duration = Duration.ZERO) {
+    // A Presser is one connection, so someone signed in has several if they press in two tabs or on two devices at once
+    val openPressers = mutableSetOf<Presser>()
+
+    // When the clock last started. Only meaningful while openPressers isn't empty.
+    var openSince: Instant = Instant.EPOCH
+
+    val isPressing: Boolean get() = openPressers.isNotEmpty()
+
+    fun total(now: Instant): Duration = if (isPressing) completed + elapsed(now) else completed
+
+    fun start(presser: Presser, now: Instant) {
+        if (!isPressing) openSince = now
+        openPressers.add(presser)
+    }
+
+    fun stop(presser: Presser, now: Instant) {
+        if (openPressers.remove(presser) && !isPressing) completed += elapsed(now)
+    }
+
+    // Zero rather than negative if the system clock moved back
+    private fun elapsed(now: Instant): Duration = Duration.between(openSince, now).coerceAtLeast(Duration.ZERO)
+}
+
+/**
  * Tracks in memory how long each person has pressed today.
  *
  * A person's clock runs while they have at least one press open, so two fingers at once count once, and so do two tabs of
@@ -45,29 +74,6 @@ class DailyPressTimeService @Inject constructor(
     private val pressDAO: PressDAO,
     config: DailyStatsConfig,
 ) : PresserObserver {
-
-    private class PersonPressTime(var completed: Duration = Duration.ZERO) {
-        val openPressers = mutableSetOf<Presser>()
-
-        // When the clock last started. Only meaningful while openPressers isn't empty.
-        var openSince: Instant = Instant.EPOCH
-
-        val isPressing: Boolean get() = openPressers.isNotEmpty()
-
-        fun total(now: Instant): Duration = if (isPressing) completed + elapsed(now) else completed
-
-        fun start(presser: Presser, now: Instant) {
-            if (!isPressing) openSince = now
-            openPressers.add(presser)
-        }
-
-        fun stop(presser: Presser, now: Instant) {
-            if (openPressers.remove(presser) && !isPressing) completed += elapsed(now)
-        }
-
-        // Zero rather than negative if the system clock moved back
-        private fun elapsed(now: Instant): Duration = Duration.between(openSince, now).coerceAtLeast(Duration.ZERO)
-    }
 
     private val logger = LoggerFactory.getLogger(DailyPressTimeService::class.java)
     private val clock: Clock = config.clock
