@@ -39,8 +39,8 @@ private val DATE_FORMAT = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 private val DATE_WITH_YEAR_FORMAT = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US)
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("h:mma", Locale.US)
 
-// Texts go out over a few minutes, so a new notification isn't missing any yet
-private val SENDING_TIME = Duration.ofMinutes(10)
+// How long to wait after a notification before counting its unsent texts as failed
+private val FAILED_AFTER = Duration.ofMinutes(10)
 
 internal fun formatDate(instant: Instant, now: Instant): String {
     val date = instant.atZone(EASTERN)
@@ -60,11 +60,16 @@ internal fun skipReasons(notification: Notification): List<String> =
     ).filter { (count, _) -> count != null && count > 0 }
         .map { (count, reason) -> "$count $reason" }
 
-/** How many eligible contacts never got a text, such as after hitting the monthly limit. */
+/**
+ * How many contacts should have been texted but weren't, such as after hitting the monthly limit.
+ *
+ * Sending every text can take a few minutes. Until [FAILED_AFTER] has passed, the rest may still be on
+ * their way, so this returns 0.
+ */
 internal fun failedCount(details: NotificationDetails, now: Instant): Int {
     val notification = details.notification
     val eligible = notification.eligibleCount ?: return 0
-    if (notification.sentDate.plus(SENDING_TIME).isAfter(now)) {
+    if (notification.sentDate.plus(FAILED_AFTER).isAfter(now)) {
         return 0
     }
     return (eligible - details.sentCount).coerceAtLeast(0)
