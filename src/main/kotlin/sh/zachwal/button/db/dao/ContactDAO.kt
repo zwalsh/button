@@ -32,6 +32,9 @@ interface ContactDAO {
     )
     fun selectActiveContacts(): List<Contact>
 
+    @SqlQuery("select count(*) from public.contact where not active")
+    fun countInactiveContacts(): Int
+
     @SqlQuery(
         """
             select * from public.contact order by name;

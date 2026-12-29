@@ -74,10 +74,17 @@ class ContactNotifier @Inject constructor(
                 presser.contact,
                 presser.remote()
             )
-            // TODO: Create the notification with the triggering contact id & remote address
-            notificationDAO.createNotification()
+            val audience = audience()
+            val contacts = audience.toNotify
+            notificationDAO.createNotification(
+                triggeredByContactId = presser.contact?.id,
+                eligibleCount = contacts.size,
+                quietHoursCount = audience.quietHoursCount,
+                snoozedCount = audience.snoozedCount,
+                notificationsOffCount = audience.notificationsOffCount,
+                inactiveCount = contactDAO.countInactiveContacts(),
+            )
 
-            val contacts = contactsToNotify()
             logger.info("Sending a notification to {} contacts.", contacts.size)
             contacts.forEach { c ->
                 logger.info("Sending notification to contact id=${c.id} name=${c.name}")
@@ -91,19 +98,31 @@ class ContactNotifier @Inject constructor(
     }
 
     /**
-     * Prioritized list of contacts based on recent press activity.
+     * The active contacts to notify, most recent press activity first, and how many were skipped and why.
      */
-    private fun contactsToNotify(): List<Contact> {
+    private class Audience(
+        val toNotify: List<Contact>,
+        val quietHoursCount: Int,
+        val snoozedCount: Int,
+        val notificationsOffCount: Int,
+    )
+
+    private fun audience(): Audience {
+        var quietHoursCount = 0
+        var snoozedCount = 0
+        var notificationsOffCount = 0
         val active = contactDAO.selectActiveContacts()
         val now = Instant.now()
         val contacts = active.filter { c ->
             val prefs = c.notificationPreferences
             if (!prefs.notificationsEnabled) {
                 logger.info("Skipping contact id=${c.id} name=${c.name}: notifications disabled")
+                notificationsOffCount++
                 return@filter false
             }
             if (prefs.snoozedUntil?.isAfter(now) == true) {
                 logger.info("Skipping contact id=${c.id} name=${c.name}: snoozed until ${prefs.snoozedUntil}")
+                snoozedCount++
                 return@filter false
             }
             if (isInQuietHours(prefs, now)) {
@@ -111,6 +130,7 @@ class ContactNotifier @Inject constructor(
                     "Skipping contact id=${c.id} name=${c.name}: in quiet hours " +
                         "(${prefs.quietHoursStart}–${prefs.quietHoursEnd} ${prefs.timezone})"
                 )
+                quietHoursCount++
                 return@filter false
             }
             true
@@ -118,7 +138,12 @@ class ContactNotifier @Inject constructor(
         val endDate = LocalDate.now()
         val startDate = endDate.minusDays(90)
         val aggregatedCounts = contactPressCountDAO.aggregateCountsByContact(startDate, endDate)
-        return contacts.sortedByDescending { c -> aggregatedCounts[c.id] ?: 0L }
+        return Audience(
+            toNotify = contacts.sortedByDescending { c -> aggregatedCounts[c.id] ?: 0L },
+            quietHoursCount = quietHoursCount,
+            snoozedCount = snoozedCount,
+            notificationsOffCount = notificationsOffCount,
+        )
     }
 
     internal fun isInQuietHours(prefs: NotificationPreferences, now: Instant): Boolean {

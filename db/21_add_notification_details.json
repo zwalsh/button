@@ -1,0 +1,77 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "21_add_notification_details",
+        "author": "zach",
+        "changes": [
+          {
+            "addColumn": {
+              "tableName": "notification",
+              "columns": [
+                {
+                  "column": {
+                    "name": "triggered_by_contact_id",
+                    "type": "int",
+                    "remarks": "The contact whose press sent the notification. NULL means the presser was anonymous."
+                  }
+                },
+                {
+                  "column": {
+                    "name": "eligible_count",
+                    "type": "int",
+                    "remarks": "Contacts we tried to text. This and the skip counts are NULL for notifications sent before they were recorded."
+                  }
+                },
+                {
+                  "column": {
+                    "name": "quiet_hours_count",
+                    "type": "int",
+                    "remarks": "Active contacts skipped because of quiet hours."
+                  }
+                },
+                {
+                  "column": {
+                    "name": "snoozed_count",
+                    "type": "int",
+                    "remarks": "Active contacts skipped because they were snoozed."
+                  }
+                },
+                {
+                  "column": {
+                    "name": "notifications_off_count",
+                    "type": "int",
+                    "remarks": "Active contacts skipped because they turned notifications off."
+                  }
+                },
+                {
+                  "column": {
+                    "name": "inactive_count",
+                    "type": "int",
+                    "remarks": "Contacts skipped because they were inactive."
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "addForeignKeyConstraint": {
+              "baseTableName": "notification",
+              "baseColumnNames": "triggered_by_contact_id",
+              "referencedTableName": "contact",
+              "referencedColumnNames": "id",
+              "constraintName": "notification_triggered_by_contact_id_fk",
+              "onDelete": "SET NULL"
+            }
+          },
+          {
+            "sql": {
+              "comment": "The press that triggers a notification is stored within a second of it, so the closest press is the trigger.",
+              "sql": "UPDATE notification n SET triggered_by_contact_id = (SELECT p.contact_id FROM press p WHERE p.time BETWEEN n.sent_date - interval '5 seconds' AND n.sent_date + interval '5 seconds' ORDER BY abs(extract(epoch FROM p.time - n.sent_date)) LIMIT 1)"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

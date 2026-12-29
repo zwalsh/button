@@ -68,7 +68,8 @@ internal class ContactNotifierTest {
             Instant.now()
         )
         every { contactDao.selectActiveContacts() } returns emptyList()
-        every { notificationDAO.createNotification() } returns Notification(1, Instant.now())
+        every { contactDao.countInactiveContacts() } returns 0
+        every { notificationDAO.createNotification(any(), any(), any(), any(), any(), any()) } returns Notification(1, Instant.now())
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(
             zachContact.id to 10,
             jackieContact.id to 5
@@ -465,7 +466,40 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        verify(timeout = 1000) { notificationDAO.createNotification() }
+        verify(timeout = 1000) { notificationDAO.createNotification(null, 0, 0, 0, 0, 0) }
+    }
+
+    @Test
+    fun `records who triggered the notification and why contacts were skipped`() {
+        val nowLocal = LocalTime.now(ZoneOffset.UTC)
+        fun quiet(id: Int) = contact(
+            id = id,
+            quietHoursStart = nowLocal.minusMinutes(1),
+            quietHoursEnd = nowLocal.plusHours(1),
+            timezone = "UTC",
+        )
+        fun snoozed(id: Int) = contact(id = id, snoozedUntil = Instant.now().plus(1, ChronoUnit.DAYS))
+        fun off(id: Int) = contact(id = id, notificationsEnabled = false)
+        every { notificationDAO.getLatestNotification() } returns null
+        every { contactDao.selectActiveContacts() } returns
+            listOf(zachContact, quiet(3), quiet(4), snoozed(5), snoozed(6), snoozed(7)) + (8..11).map { off(it) }
+        every { contactDao.countInactiveContacts() } returns 5
+        every { presser.contact } returns jackieContact
+
+        runBlocking {
+            notifier.pressed(presser, PressKey())
+        }
+
+        verify(timeout = 2000) {
+            notificationDAO.createNotification(
+                triggeredByContactId = jackieContact.id,
+                eligibleCount = 1,
+                quietHoursCount = 2,
+                snoozedCount = 3,
+                notificationsOffCount = 4,
+                inactiveCount = 5,
+            )
+        }
     }
 
     private fun zonedInstant(date: LocalDate, time: LocalTime, zone: String): Instant =
