@@ -1,6 +1,6 @@
 # Longest press leaderboard
 
-Status: approved 2026-12-29, not started. Durations and row counts are from production that day.
+Status: steps 1-6 built and tested locally on 2026-12-29, not deployed. Step 7 is left. Durations and row counts are from production that day.
 
 A public page at `/longest-presses` with each person's best single press: name, duration, date. No login needed.
 
