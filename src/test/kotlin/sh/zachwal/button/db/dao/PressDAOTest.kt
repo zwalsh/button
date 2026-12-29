@@ -163,4 +163,50 @@ class PressDAOTest(private val jdbi: Jdbi) {
 
         assertThat(pressMillis()).containsExactly(contact.id.toString(), 5_000L, "home", 4_000L)
     }
+
+    private fun createPressLasting(contactId: Int?, startSecond: Long, millis: Long) {
+        val press = pressDAO.createPressAtTime("remote", contactId, dayStart.plusSeconds(startSecond))
+        pressDAO.markReleased(press.id, press.time.plusMillis(millis))
+    }
+
+    private fun longestPresses(limit: Int = 50) = pressDAO.longestPressByContact(dayStart, limit)
+        .map { it.name to it.duration.toMillis() }
+
+    @Test
+    fun `longestPressByContact returns each contact's best press, longest first`() {
+        val alice = contactDAO.createContact("Alice", "+15550000008")
+        val bob = contactDAO.createContact("Bob", "+15550000009")
+        val carol = contactDAO.createContact("Carol", "+15550000010")
+        createPressLasting(alice.id, 0, 2_000)
+        createPressLasting(alice.id, 10, 5_000)
+        createPressLasting(alice.id, 20, 3_000)
+        createPressLasting(bob.id, 30, 5_001)
+        createPressLasting(carol.id, 40, 1_000)
+
+        assertThat(longestPresses()).containsExactly("Bob" to 5_001L, "Alice" to 5_000L, "Carol" to 1_000L).inOrder()
+        assertThat(longestPresses(limit = 2)).containsExactly("Bob" to 5_001L, "Alice" to 5_000L).inOrder()
+        assertThat(pressDAO.longestPressByContact(dayStart, 50)[1].time).isEqualTo(dayStart.plusSeconds(10))
+    }
+
+    @Test
+    fun `longestPressByContact ignores presses that started before the cutoff`() {
+        val alice = contactDAO.createContact("Alice", "+15550000008")
+        val bob = contactDAO.createContact("Bob", "+15550000009")
+        createPressLasting(alice.id, -1, 60_000)
+        createPressLasting(alice.id, 0, 2_000)
+        createPressLasting(bob.id, -1, 60_000)
+
+        assertThat(longestPresses()).containsExactly("Alice" to 2_000L)
+    }
+
+    @Test
+    fun `longestPressByContact skips open, signed-out and short presses`() {
+        val alice = contactDAO.createContact("Alice", "+15550000008")
+        val bob = contactDAO.createContact("Bob", "+15550000009")
+        pressDAO.createPressAtTime("remote", alice.id, dayStart)
+        createPressLasting(null, 0, 60_000)
+        createPressLasting(bob.id, 0, 999)
+
+        assertThat(longestPresses()).isEmpty()
+    }
 }
