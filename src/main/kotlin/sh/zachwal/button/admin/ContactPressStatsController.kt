@@ -9,6 +9,7 @@ import io.ktor.server.sessions.get
 import io.ktor.server.sessions.sessions
 import kotlinx.html.FormMethod
 import kotlinx.html.HTML
+import kotlinx.html.a
 import kotlinx.html.body
 import kotlinx.html.div
 import kotlinx.html.form
@@ -65,6 +66,9 @@ class ContactPressStatsController @Inject constructor(
         body {
             div(classes = "container") {
                 h1(classes = "mt-4 text-center") { +"Leaderboard" }
+                div(classes = "text-center") {
+                    a(href = "/longest-presses") { +"Longest presses" }
+                }
                 form(classes = "my-3 px-2", method = FormMethod.get) {
                     div(classes = "d-flex align-items-center") {
                         select(classes = "form-control flex-grow-1 mr-2") {
