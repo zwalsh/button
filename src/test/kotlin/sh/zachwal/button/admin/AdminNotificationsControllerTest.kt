@@ -1,7 +1,9 @@
 package sh.zachwal.button.admin
 
 import org.junit.jupiter.api.Test
-import sh.zachwal.button.db.jdbi.NotificationSummary
+import sh.zachwal.button.db.jdbi.Notification
+import sh.zachwal.button.db.jdbi.NotificationDetails
+import sh.zachwal.button.db.jdbi.notification
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
@@ -12,25 +14,18 @@ internal class AdminNotificationsControllerTest {
     private val sentDate = Instant.parse("2026-12-28T09:42:21Z")
     private val muchLater = sentDate.plus(Duration.ofHours(1))
 
-    private val notification = NotificationSummary(
-        id = 1,
+    private val notification = notification(
         sentDate = sentDate,
-        triggeredByName = "Jenna",
-        sentCount = 36,
         eligibleCount = 36,
         quietHoursCount = 2,
         snoozedCount = 0,
         notificationsOffCount = 1,
         inactiveCount = 39,
     )
+    private val beforeSkipsWereRecorded = notification(sentDate = sentDate)
 
-    private val beforeSkipsWereRecorded = notification.copy(
-        eligibleCount = null,
-        quietHoursCount = null,
-        snoozedCount = null,
-        notificationsOffCount = null,
-        inactiveCount = null,
-    )
+    private fun details(sentCount: Int, notification: Notification = this.notification) =
+        NotificationDetails(notification, triggeredByName = "Jenna", sentCount = sentCount)
 
     @Test
     fun `times are Eastern, in winter and summer`() {
@@ -50,17 +45,17 @@ internal class AdminNotificationsControllerTest {
 
     @Test
     fun `failedCount is the eligible contacts who weren't texted`() {
-        assertEquals(0, failedCount(notification, muchLater))
-        assertEquals(6, failedCount(notification.copy(sentCount = 30), muchLater))
+        assertEquals(0, failedCount(details(sentCount = 36), muchLater))
+        assertEquals(6, failedCount(details(sentCount = 30), muchLater))
     }
 
     @Test
     fun `failedCount is zero while texts may still be sending`() {
-        assertEquals(0, failedCount(notification.copy(sentCount = 30), sentDate.plusSeconds(5)))
+        assertEquals(0, failedCount(details(sentCount = 30), sentDate.plusSeconds(5)))
     }
 
     @Test
     fun `failedCount is zero when the eligible count wasn't recorded`() {
-        assertEquals(0, failedCount(beforeSkipsWereRecorded, muchLater))
+        assertEquals(0, failedCount(details(sentCount = 30, beforeSkipsWereRecorded), muchLater))
     }
 }

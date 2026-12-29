@@ -2,7 +2,7 @@ package sh.zachwal.button.db.dao
 
 import org.jdbi.v3.sqlobject.statement.SqlQuery
 import sh.zachwal.button.db.jdbi.Notification
-import sh.zachwal.button.db.jdbi.NotificationSummary
+import sh.zachwal.button.db.jdbi.NotificationDetails
 
 interface NotificationDAO {
 
@@ -57,5 +57,5 @@ interface NotificationDAO {
             limit :limit;
         """
     )
-    fun recentNotifications(limit: Int): List<NotificationSummary>
+    fun recentNotifications(limit: Int): List<NotificationDetails>
 }

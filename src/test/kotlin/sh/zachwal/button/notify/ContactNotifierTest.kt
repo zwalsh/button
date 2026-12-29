@@ -17,9 +17,9 @@ import sh.zachwal.button.auth.contact.ContactTokenStore
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
 import sh.zachwal.button.db.dao.NotificationDAO
-import sh.zachwal.button.db.jdbi.Notification
 import sh.zachwal.button.db.jdbi.NotificationPreferences
 import sh.zachwal.button.db.jdbi.contact
+import sh.zachwal.button.db.jdbi.notification
 import sh.zachwal.button.home.TOKEN_PARAMETER
 import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
@@ -69,7 +69,7 @@ internal class ContactNotifierTest {
         )
         every { contactDao.selectActiveContacts() } returns emptyList()
         every { contactDao.countInactiveContacts() } returns 0
-        every { notificationDAO.createNotification(any(), any(), any(), any(), any(), any()) } returns Notification(1, Instant.now())
+        every { notificationDAO.createNotification(any(), any(), any(), any(), any(), any()) } returns notification(1, Instant.now())
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(
             zachContact.id to 10,
             jackieContact.id to 5
@@ -78,7 +78,7 @@ internal class ContactNotifierTest {
 
     @Test
     fun `contacts are notified in order of press count`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -101,7 +101,7 @@ internal class ContactNotifierTest {
     @Test
     fun `contacts with zero presses are notified last`() {
         val zeroPressContact = contact(id = 3, name = "Zero", phoneNumber = "+18009998888")
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -124,7 +124,7 @@ internal class ContactNotifierTest {
 
     @Test
     fun `sends a message for each contact`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -142,7 +142,7 @@ internal class ContactNotifierTest {
 
     @Test
     fun `contact gets a message with a specific token`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -162,7 +162,7 @@ internal class ContactNotifierTest {
 
     @Test
     fun `does not block while sending messages`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -182,7 +182,7 @@ internal class ContactNotifierTest {
         val almostOneDayAgo = Instant.now()
             .minus(1, ChronoUnit.DAYS)
             .plus(1, ChronoUnit.MINUTES)
-        every { notificationDAO.getLatestNotification() } returns Notification(1, almostOneDayAgo)
+        every { notificationDAO.getLatestNotification() } returns notification(1, almostOneDayAgo)
 
         runBlocking {
             notifier.pressed(presser, PressKey())
@@ -210,7 +210,7 @@ internal class ContactNotifierTest {
     @Test
     fun `does not notify contacts with notifications disabled`() {
         val disabledContact = contact(id = 3, name = "Opted Out", phoneNumber = "+18005550000", notificationsEnabled = false)
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -232,7 +232,7 @@ internal class ContactNotifierTest {
             phoneNumber = "+18005551111",
             snoozedUntil = Instant.now().plus(1, ChronoUnit.DAYS),
         )
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -254,7 +254,7 @@ internal class ContactNotifierTest {
             phoneNumber = "+18005552222",
             snoozedUntil = Instant.now().minus(1, ChronoUnit.DAYS),
         )
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -280,7 +280,7 @@ internal class ContactNotifierTest {
             quietHoursEnd = nowLocal.plusHours(1),
             timezone = "UTC",
         )
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -460,7 +460,7 @@ internal class ContactNotifierTest {
     @Test
     fun `creates new notification record`() {
         val overOneDayAgo = Instant.now().minus(25, ChronoUnit.HOURS)
-        every { notificationDAO.getLatestNotification() } returns Notification(1, overOneDayAgo)
+        every { notificationDAO.getLatestNotification() } returns notification(1, overOneDayAgo)
 
         runBlocking {
             notifier.pressed(presser, PressKey())

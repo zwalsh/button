@@ -12,7 +12,6 @@ import kotlinx.html.classes
 import kotlinx.html.div
 import kotlinx.html.h1
 import kotlinx.html.head
-import kotlinx.html.p
 import kotlinx.html.tbody
 import kotlinx.html.td
 import kotlinx.html.th
@@ -21,7 +20,8 @@ import kotlinx.html.title
 import kotlinx.html.tr
 import sh.zachwal.button.controller.Controller
 import sh.zachwal.button.db.dao.NotificationDAO
-import sh.zachwal.button.db.jdbi.NotificationSummary
+import sh.zachwal.button.db.jdbi.Notification
+import sh.zachwal.button.db.jdbi.NotificationDetails
 import sh.zachwal.button.roles.adminRoute
 import sh.zachwal.button.sharedhtml.headSetup
 import sh.zachwal.button.sharedhtml.responsiveTable
@@ -44,7 +44,7 @@ internal fun formatTime(instant: Instant): String =
     TIME_FORMAT.format(instant.atZone(EASTERN)).lowercase() + " ET"
 
 /** Why contacts weren't texted, such as "2 quiet hours". Null if it wasn't recorded. */
-internal fun skipLines(notification: NotificationSummary): List<String>? {
+internal fun skipLines(notification: Notification): List<String>? {
     if (notification.eligibleCount == null) {
         return null
     }
@@ -58,12 +58,13 @@ internal fun skipLines(notification: NotificationSummary): List<String>? {
 }
 
 /** How many eligible contacts never got a text, such as after hitting the monthly limit. */
-internal fun failedCount(notification: NotificationSummary, now: Instant): Int {
+internal fun failedCount(details: NotificationDetails, now: Instant): Int {
+    val notification = details.notification
     val eligible = notification.eligibleCount ?: return 0
     if (notification.sentDate.plus(SENDING_TIME).isAfter(now)) {
         return 0
     }
-    return (eligible - notification.sentCount).coerceAtLeast(0)
+    return (eligible - details.sentCount).coerceAtLeast(0)
 }
 
 @Controller
@@ -82,7 +83,7 @@ class AdminNotificationsController @Inject constructor(
         }
     }
 
-    private fun HTML.notificationsPage(notifications: List<NotificationSummary>, now: Instant) {
+    private fun HTML.notificationsPage(notifications: List<NotificationDetails>, now: Instant) {
         head {
             title { +"Notifications" }
             headSetup()
@@ -90,9 +91,6 @@ class AdminNotificationsController @Inject constructor(
         body {
             div(classes = "container px-2") {
                 h1(classes = "mt-4 text-center") { +"Notifications" }
-                p(classes = "text-center text-muted small") {
-                    +"Last $MAX_NOTIFICATIONS. “–” means skips weren't recorded yet."
-                }
                 responsiveTable {
                     // Tight padding, so it fits a phone without scrolling sideways
                     classes += "table-sm"
@@ -112,23 +110,24 @@ class AdminNotificationsController @Inject constructor(
         }
     }
 
-    private fun TBODY.notificationRow(notification: NotificationSummary, now: Instant) {
+    private fun TBODY.notificationRow(details: NotificationDetails, now: Instant) {
+        val notification = details.notification
         tr {
             td(classes = "text-nowrap") {
                 +DATE_FORMAT.format(notification.sentDate.atZone(EASTERN))
                 div(classes = "text-muted small") { +formatTime(notification.sentDate) }
             }
             td {
-                val name = notification.triggeredByName
+                val name = details.triggeredByName
                 if (name == null) {
                     div(classes = "text-muted") { +"Anonymous" }
                 } else {
                     +name
                 }
             }
-            td(classes = "text-right") { +"${notification.sentCount}" }
+            td(classes = "text-right") { +"${details.sentCount}" }
             td(classes = "small") {
-                val failed = failedCount(notification, now)
+                val failed = failedCount(details, now)
                 if (failed > 0) {
                     div(classes = "text-danger") { +"$failed failed" }
                 }

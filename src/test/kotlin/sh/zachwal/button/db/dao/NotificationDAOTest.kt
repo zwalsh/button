@@ -49,24 +49,28 @@ class NotificationDAOTest(private val jdbi: Jdbi) {
         val jenna = contactDAO.createContact("Jenna", "+15550001")
         create(jenna.id)
 
-        val summary = dao.recentNotifications(10).single()
-        assertThat(summary.triggeredByName).isEqualTo("Jenna")
-        assertThat(summary.sentCount).isEqualTo(0)
-        assertThat(summary.eligibleCount).isEqualTo(1)
-        assertThat(summary.quietHoursCount).isEqualTo(2)
-        assertThat(summary.snoozedCount).isEqualTo(3)
-        assertThat(summary.notificationsOffCount).isEqualTo(4)
-        assertThat(summary.inactiveCount).isEqualTo(5)
+        val details = dao.recentNotifications(10).single()
+        val notification = details.notification
+        assertThat(notification).isEqualTo(dao.getLatestNotification())
+        assertThat(notification.triggeredByContactId).isEqualTo(jenna.id)
+        assertThat(details.triggeredByName).isEqualTo("Jenna")
+        assertThat(details.sentCount).isEqualTo(0)
+        assertThat(notification.eligibleCount).isEqualTo(1)
+        assertThat(notification.quietHoursCount).isEqualTo(2)
+        assertThat(notification.snoozedCount).isEqualTo(3)
+        assertThat(notification.notificationsOffCount).isEqualTo(4)
+        assertThat(notification.inactiveCount).isEqualTo(5)
     }
 
     @Test
     fun `recentNotifications reads rows from before the details were recorded`() {
         jdbi.useHandle<Exception> { it.execute("insert into notification default values") }
 
-        val summary = dao.recentNotifications(10).single()
-        assertThat(summary.triggeredByName).isNull()
-        assertThat(summary.eligibleCount).isNull()
-        assertThat(summary.quietHoursCount).isNull()
+        val details = dao.recentNotifications(10).single()
+        val notification = details.notification
+        assertThat(details.triggeredByName).isNull()
+        assertThat(notification.eligibleCount).isNull()
+        assertThat(notification.quietHoursCount).isNull()
     }
 
     @Test
@@ -75,8 +79,8 @@ class NotificationDAOTest(private val jdbi: Jdbi) {
         val newest = create()
         val middle = create(daysAgo = 2)
 
-        assertThat(dao.recentNotifications(2).map { it.id }).containsExactly(newest.id, middle.id).inOrder()
-        assertThat(dao.recentNotifications(3).last().id).isEqualTo(oldest.id)
+        assertThat(dao.recentNotifications(2).map { it.notification.id }).containsExactly(newest.id, middle.id).inOrder()
+        assertThat(dao.recentNotifications(3).last().notification.id).isEqualTo(oldest.id)
     }
 
     @Test
@@ -93,7 +97,7 @@ class NotificationDAOTest(private val jdbi: Jdbi) {
             older.sentDate.plusSeconds(300),
         ).forEachIndexed { i, date -> sentMessageDAO.recordSentMessage(SentMessage("SM$i", date, contact.id)) }
 
-        val counts = dao.recentNotifications(10).associate { it.id to it.sentCount }
+        val counts = dao.recentNotifications(10).associate { it.notification.id to it.sentCount }
         assertThat(counts).containsExactly(newer.id, 2, older.id, 1)
     }
 
