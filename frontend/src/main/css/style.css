@@ -122,8 +122,8 @@ button:active {
     position: fixed;
     top: 14px;
     right: 14px;
-    color: #aaa;
-    opacity: 0.7;
+    color: #888;
+    opacity: 0.8;
     line-height: 0;
     z-index: 20;
     transition: opacity .15s ease-in;
@@ -142,5 +142,5 @@ button:active {
 .settings-gear:hover,
 .settings-gear:focus {
     opacity: 1;
-    color: #888;
+    color: #666;
 }

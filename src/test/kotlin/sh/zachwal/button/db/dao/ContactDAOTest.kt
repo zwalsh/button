@@ -84,6 +84,13 @@ class ContactDAOTest(private val jdbi: Jdbi) {
     }
 
     @Test
+    fun `contacts default to quiet hours from 11pm to 7am`() {
+        val contact = dao.createContact("Alice", "+15550001")
+        assertThat(contact.notificationPreferences.quietHoursStart).isEqualTo(LocalTime.of(23, 0))
+        assertThat(contact.notificationPreferences.quietHoursEnd).isEqualTo(LocalTime.of(7, 0))
+    }
+
+    @Test
     fun `updateQuietHours round-trips quiet hours and timezone`() {
         val contact = dao.createContact("Alice", "+15550001")
         val start = LocalTime.of(23, 0)

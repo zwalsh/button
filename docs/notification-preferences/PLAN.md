@@ -33,6 +33,8 @@ to `America/New_York`) columns (migration `17_add_quiet_hours.json`), with a CHE
 `ContactNotifier.contactsToNotify()` filters out contacts currently in their quiet window. The `/contact`
 page has a quiet hours form (From/To time inputs + timezone select) in the Notification Settings card,
 posting to `/contact/preferences/quiet-hours`, plus a "Clear Quiet Hours" button when a window is set.
+New contacts default to 11 pm – 7 am quiet hours via column defaults (migration `20_default_quiet_hours.json`),
+which also backfilled that window for existing contacts with none set. Clearing quiet hours stores nulls.
 
 Phase 4 (admin visibility) is not started.
 
