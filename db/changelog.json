@@ -94,6 +94,11 @@
       "include": {
         "file": "19_add_press_released_at.json"
       }
+    },
+    {
+      "include": {
+        "file": "22_add_press_long_duration_index.json"
+      }
     }
   ]
 }

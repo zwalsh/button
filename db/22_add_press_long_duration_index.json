@@ -1,0 +1,19 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "22_add_press_long_duration_index",
+        "author": "zach",
+        "changes": [
+          {
+            "sqlFile": {
+              "path": "22_add_press_long_duration_index/create_idx_press_long_duration.sql",
+              "relativeToChangelogFile": true,
+              "stripComments": true
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
