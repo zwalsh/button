@@ -38,10 +38,12 @@ interface NotificationDAO {
     fun getLatestNotification(): Notification?
 
     /**
-     * The most recent notifications, newest first. Texts aren't linked to a notification, so sentCount is
-     * the texts sent in the 10 minutes after it. Notifications are at least a day apart, and sending takes
-     * a few minutes at most. Twilio's dates have no fractional seconds, so the first text can look slightly
-     * earlier than its notification.
+     * Gets the most recent notifications, newest first. Each one comes with the name of the contact who
+     * triggered it and the number of texts sent for it.
+     *
+     * We don't store which notification a text was for, so this counts the texts sent within 10 minutes
+     * of the notification. The count starts from the beginning of the notification's second, because
+     * Twilio's timestamps are only precise to the second.
      */
     @SqlQuery(
         """

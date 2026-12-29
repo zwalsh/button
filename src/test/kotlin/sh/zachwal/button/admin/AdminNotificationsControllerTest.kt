@@ -7,7 +7,6 @@ import sh.zachwal.button.db.jdbi.notification
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
-import kotlin.test.assertNull
 
 internal class AdminNotificationsControllerTest {
 
@@ -34,13 +33,21 @@ internal class AdminNotificationsControllerTest {
     }
 
     @Test
-    fun `skipLines leaves out reasons that skipped nobody`() {
-        assertEquals(listOf("2 quiet hours", "1 turned off", "39 inactive"), skipLines(notification))
+    fun `dates have a year only when it isn't this year, in Eastern time`() {
+        assertEquals("Mon, Dec 28", formatDate(sentDate, muchLater))
+        assertEquals("Mon, Dec 28, 2026", formatDate(sentDate, Instant.parse("2027-01-01T12:00:00Z")))
+        // Still December 31 in New York
+        assertEquals("Thu, Dec 31", formatDate(Instant.parse("2027-01-01T04:00:00Z"), sentDate))
     }
 
     @Test
-    fun `skipLines is null when skips weren't recorded`() {
-        assertNull(skipLines(beforeSkipsWereRecorded))
+    fun `skipReasons leaves out inactive contacts and reasons that skipped nobody`() {
+        assertEquals(listOf("2 in quiet hours", "1 turned off"), skipReasons(notification))
+    }
+
+    @Test
+    fun `skipReasons is empty when skips weren't recorded`() {
+        assertEquals(emptyList(), skipReasons(beforeSkipsWereRecorded))
     }
 
     @Test

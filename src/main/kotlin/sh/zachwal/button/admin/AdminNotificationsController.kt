@@ -8,10 +8,10 @@ import io.ktor.server.routing.get
 import kotlinx.html.HTML
 import kotlinx.html.TBODY
 import kotlinx.html.body
-import kotlinx.html.classes
 import kotlinx.html.div
 import kotlinx.html.h1
 import kotlinx.html.head
+import kotlinx.html.span
 import kotlinx.html.tbody
 import kotlinx.html.td
 import kotlinx.html.th
@@ -33,29 +33,32 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val MAX_NOTIFICATIONS = 100
+private const val SEPARATOR = " · "
 private val EASTERN = ZoneId.of("America/New_York")
-private val DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
+private val DATE_FORMAT = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+private val DATE_WITH_YEAR_FORMAT = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US)
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("h:mma", Locale.US)
 
 // Texts go out over a few minutes, so a new notification isn't missing any yet
 private val SENDING_TIME = Duration.ofMinutes(10)
 
+internal fun formatDate(instant: Instant, now: Instant): String {
+    val date = instant.atZone(EASTERN)
+    val format = if (date.year == now.atZone(EASTERN).year) DATE_FORMAT else DATE_WITH_YEAR_FORMAT
+    return format.format(date)
+}
+
 internal fun formatTime(instant: Instant): String =
     TIME_FORMAT.format(instant.atZone(EASTERN)).lowercase() + " ET"
 
-/** Why contacts weren't texted, such as "2 quiet hours". Null if it wasn't recorded. */
-internal fun skipLines(notification: Notification): List<String>? {
-    if (notification.eligibleCount == null) {
-        return null
-    }
-    return listOf(
-        notification.quietHoursCount to "quiet hours",
+/** Why active contacts weren't texted, such as "2 in quiet hours". Empty if that wasn't recorded. */
+internal fun skipReasons(notification: Notification): List<String> =
+    listOf(
+        notification.quietHoursCount to "in quiet hours",
         notification.snoozedCount to "snoozed",
         notification.notificationsOffCount to "turned off",
-        notification.inactiveCount to "inactive",
     ).filter { (count, _) -> count != null && count > 0 }
         .map { (count, reason) -> "$count $reason" }
-}
 
 /** How many eligible contacts never got a text, such as after hitting the monthly limit. */
 internal fun failedCount(details: NotificationDetails, now: Instant): Int {
@@ -92,14 +95,11 @@ class AdminNotificationsController @Inject constructor(
             div(classes = "container px-2") {
                 h1(classes = "mt-4 text-center") { +"Notifications" }
                 responsiveTable {
-                    // Tight padding, so it fits a phone without scrolling sideways
-                    classes += "table-sm"
                     thead {
                         tr {
                             th { +"When" }
                             th { +"Who" }
                             th(classes = "text-right") { +"Sent" }
-                            th { +"Skipped" }
                         }
                     }
                     tbody {
@@ -114,28 +114,33 @@ class AdminNotificationsController @Inject constructor(
         val notification = details.notification
         tr {
             td(classes = "text-nowrap") {
-                +DATE_FORMAT.format(notification.sentDate.atZone(EASTERN))
+                +formatDate(notification.sentDate, now)
                 div(classes = "text-muted small") { +formatTime(notification.sentDate) }
             }
             td {
                 val name = details.triggeredByName
                 if (name == null) {
-                    div(classes = "text-muted") { +"Anonymous" }
+                    span(classes = "text-muted") { +"Anonymous" }
                 } else {
                     +name
                 }
             }
             td(classes = "text-right") { +"${details.sentCount}" }
-            td(classes = "small") {
-                val failed = failedCount(details, now)
-                if (failed > 0) {
-                    div(classes = "text-danger") { +"$failed failed" }
-                }
-                val skips = skipLines(notification)
-                when {
-                    skips == null -> +"–"
-                    skips.isEmpty() && failed == 0 -> +"None"
-                    else -> skips.forEach { div { +it } }
+        }
+
+        val failed = failedCount(details, now)
+        val skipReasons = skipReasons(notification)
+        if (failed > 0 || skipReasons.isNotEmpty()) {
+            tr {
+                td(classes = "border-0 pt-0 text-muted small") {
+                    colSpan = "3"
+                    if (failed > 0) {
+                        span(classes = "text-danger") { +"$failed failed" }
+                        if (skipReasons.isNotEmpty()) {
+                            +SEPARATOR
+                        }
+                    }
+                    +skipReasons.joinToString(SEPARATOR)
                 }
             }
         }
