@@ -6,6 +6,7 @@ import org.jdbi.v3.sqlobject.statement.SqlUpdate
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.LongestSession
 import sh.zachwal.button.db.jdbi.PressedTogether
 import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
@@ -144,6 +145,37 @@ interface WrappedDAO {
         """
     )
     fun pressedTogether(from: Instant, to: Instant): List<PressedTogether>
+
+    /**
+     * Each contact's longest run of presses without a gap of more than a minute. The earliest wins a tie.
+     */
+    @SqlQuery(
+        """
+            with gaps as (
+              select contact_id, time,
+                time - lag(time) over (partition by contact_id order by time) > interval '60 seconds' as new_session
+              from press
+              where time >= :from and time < :to and contact_id is not null
+            ),
+            numbered as (
+              select contact_id, time,
+                count(*) filter (where new_session) over (partition by contact_id order by time) as session
+              from gaps
+            )
+            select distinct on (contact_id)
+              contact_id,
+              min(time) as started_at,
+              (extract(epoch from max(time) - min(time)) * 1000)::bigint as millis
+            from numbered
+            group by contact_id, session
+            order by contact_id, millis desc, started_at
+        """
+    )
+    fun longestSessions(from: Instant, to: Instant): List<LongestSession>
+
+    /** Everyone's presses, including signed-out ones. */
+    @SqlQuery("select count(*) from press where time >= :from and time < :to")
+    fun totalPresses(from: Instant, to: Instant): Int
 
     @SqlQuery(
         """

@@ -259,6 +259,17 @@ main::-webkit-scrollbar {
   opacity: .35;
 }
 
+/* Smaller than on other cards, so the rank and the longest streak always fit on one row */
+.card-days .pills {
+  gap: calc(var(--u) * 10);
+}
+
+.card-days .pill {
+  padding: calc(var(--u) * 8) calc(var(--u) * 12);
+  font-size: calc(var(--u) * 16);
+  white-space: nowrap;
+}
+
 /* Favorite day of the week */
 .card-weekday .answer {
   background: #ff9a3d;
@@ -597,6 +608,133 @@ main::-webkit-scrollbar {
   opacity: .07;
 }
 
+/* Biggest day */
+.card-biggest-day .answer {
+  background: var(--red);
+  color: white;
+}
+
+.card-biggest-day .unit {
+  align-self: flex-start;
+}
+
+.card-biggest-day .answer > .big {
+  --edge: var(--red-edge);
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+/* A tear-off calendar page, with more pages under it */
+.calendar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 288);
+  height: calc(var(--u) * 312);
+  padding-top: calc(var(--u) * 64);
+  box-sizing: border-box;
+  border-radius: calc(var(--u) * 34);
+  background: linear-gradient(var(--ink) calc(var(--u) * 72), white 0);
+  box-shadow: 0 calc(var(--u) * 7) 0 #e9c9c4, 0 calc(var(--u) * 14) 0 white, 0 calc(var(--u) * 21) 0 #e9c9c4,
+    0 calc(var(--u) * 28) 0 var(--red-edge), 0 calc(var(--u) * 40) calc(var(--u) * 30) rgba(0, 0, 0, .3);
+}
+
+/* The rings */
+.calendar::before,
+.calendar::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * -20);
+  left: calc(var(--u) * 58);
+  width: calc(var(--u) * 26);
+  height: calc(var(--u) * 58);
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 calc(var(--u) * 6) 0 #e9c9c4;
+}
+
+.calendar::after {
+  left: auto;
+  right: calc(var(--u) * 58);
+}
+
+.calendar .big {
+  --edge: var(--red-edge);
+  color: var(--red);
+}
+
+/* Longest session */
+.card-session .answer {
+  background: #b7ee3b;
+}
+
+.card-session .answer > .big {
+  --edge: #7fae14;
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+.card-session .case {
+  fill: var(--ink);
+}
+
+.card-session .case-edge {
+  fill: #5d7f0f;
+}
+
+.tick {
+  stroke: white;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  opacity: .7;
+}
+
+.tick.five {
+  stroke-width: 7px;
+  opacity: 1;
+}
+
+.hand line {
+  stroke: white;
+  stroke-width: 12px;
+  stroke-linecap: round;
+}
+
+.card-session .pin {
+  fill: white;
+}
+
+/* Everyone */
+.card-everyone .answer {
+  background: #121444;
+  color: white;
+}
+
+.card-everyone .big {
+  --edge: var(--red-edge);
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+/* So the progress dots stand out from the little buttons behind them */
+.card-everyone .answer .progress-dots {
+  right: calc(var(--u) * 3);
+  padding: calc(var(--u) * 8) calc(var(--u) * 5);
+  border-radius: 999px;
+  background: #121444;
+}
+
+/* The whole width of the card, down to its bottom edge: rows of little buttons, a few of them pressed */
+.crowd {
+  flex: 1;
+  width: 100vw;
+  margin: calc(var(--u) * 30) 0 calc(var(--u) * -58);
+  background: linear-gradient(transparent calc(100% - var(--u) * 90), #121444 calc(100% - var(--u) * 30)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 152'%3E%3Cdefs%3E%3Cg id='r'%3E%3Ccircle cy='4' r='16' fill='%23a80800'/%3E%3Ccircle r='16' fill='%23f00000'/%3E%3C/g%3E%3Cg id='g'%3E%3Ccircle cy='4' r='16' fill='%23117532'/%3E%3Ccircle cy='2' r='16' fill='%230fc90f'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23r' x='20' y='18'/%3E%3Cuse href='%23r' x='60' y='18'/%3E%3Cuse href='%23g' x='100' y='18'/%3E%3Cuse href='%23r' x='140' y='18'/%3E%3Cuse href='%23r' x='0' y='56'/%3E%3Cuse href='%23r' x='40' y='56'/%3E%3Cuse href='%23r' x='80' y='56'/%3E%3Cuse href='%23r' x='120' y='56'/%3E%3Cuse href='%23r' x='160' y='56'/%3E%3Cuse href='%23g' x='20' y='94'/%3E%3Cuse href='%23r' x='60' y='94'/%3E%3Cuse href='%23r' x='100' y='94'/%3E%3Cuse href='%23r' x='140' y='94'/%3E%3Cuse href='%23r' x='0' y='132'/%3E%3Cuse href='%23r' x='40' y='132'/%3E%3Cuse href='%23r' x='80' y='132'/%3E%3Cuse href='%23g' x='120' y='132'/%3E%3Cuse href='%23r' x='160' y='132'/%3E%3C/svg%3E")
+    top center / calc(var(--u) * 176) repeat;
+}
+
 /* Summary */
 .card-summary .face {
   justify-content: space-between;
@@ -749,6 +887,14 @@ main::-webkit-scrollbar {
     animation: rise .35s calc(.25s + var(--i) * .05s) ease-out backwards;
   }
 
+  .hand {
+    animation: sweep .9s .3s cubic-bezier(.3, .7, .3, 1) backwards;
+  }
+
+  .crowd {
+    animation: rise .6s .25s ease-out backwards;
+  }
+
   .clock line {
     animation: appear .2s calc(.25s + var(--i) * .03s) backwards;
   }
@@ -801,6 +947,12 @@ main::-webkit-scrollbar {
   from {
     opacity: 0;
     transform: translateY(12px);
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: rotate(0);
   }
 }
 

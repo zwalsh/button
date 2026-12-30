@@ -8,6 +8,7 @@ import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.LongestSession
 import sh.zachwal.button.db.jdbi.PressedTogether
 import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
@@ -24,6 +25,8 @@ class WrappedStatsCalculatorTest {
         vararg hourlyPresses: HourlyPresses,
         textsAnswered: List<TextsAnswered> = emptyList(),
         pressedTogether: List<PressedTogether> = emptyList(),
+        sessions: List<LongestSession> = hourlyPresses.map { LongestSession(it.contactId, from, 0) },
+        totalPresses: Int = hourlyPresses.sumOf { it.presses },
     ): Map<Int, WrappedStats> {
         val wrappedDAO: WrappedDAO = mockk {
             every { hourlyPresses(from, to) } returns hourlyPresses.toList()
@@ -34,6 +37,8 @@ class WrappedStatsCalculatorTest {
             every { biggestParties(from, to) } returns emptyList()
             every { textsAnswered(from, to) } returns textsAnswered
             every { pressedTogether(from, to) } returns pressedTogether
+            every { longestSessions(from, to) } returns sessions
+            every { totalPresses(from, to) } returns totalPresses
         }
         return WrappedStatsCalculator(wrappedDAO).calculate(from, to)
     }
@@ -182,5 +187,51 @@ class WrappedStatsCalculatorTest {
         val stats = calculatePressedWith(together(3, shared = 3), together(2, shared = 3))
 
         assertThat(stats.buddy).isEqualTo(BuddyStats(2, 3))
+    }
+
+    private fun pressedOn(vararg daysAfterMonday: Long) =
+        daysAfterMonday.map { HourlyPresses(1, monday.plusDays(it), 12, 1) }.toTypedArray()
+
+    @Test
+    fun `longest streak is the most consecutive days`() {
+        val stats = calculate(*pressedOn(0, 1, 3, 4, 5, 7)).getValue(1)
+
+        assertThat(stats.longestStreak).isEqualTo(3)
+    }
+
+    @Test
+    fun `longest streak doesn't depend on the order of the rows or count a date twice`() {
+        val stats = calculate(
+            *pressedOn(2, 0, 1),
+            HourlyPresses(1, monday, 13, 1),
+        ).getValue(1)
+
+        assertThat(stats.longestStreak).isEqualTo(3)
+    }
+
+    @Test
+    fun `each contact gets their own longest session`() {
+        val later = from.plusSeconds(60)
+
+        val stats = calculate(
+            HourlyPresses(1, monday, 12, 1),
+            HourlyPresses(2, monday, 12, 1),
+            sessions = listOf(LongestSession(2, later, 2000), LongestSession(1, from, 1000)),
+        )
+
+        assertThat(stats.getValue(1).longestSession).isEqualTo(LongestSessionStats(from, 1000))
+        assertThat(stats.getValue(2).longestSession).isEqualTo(LongestSessionStats(later, 2000))
+    }
+
+    @Test
+    fun `everyone's total is the same for all, and doesn't change anyone's own numbers`() {
+        val stats = calculate(
+            HourlyPresses(1, monday, 12, 3),
+            HourlyPresses(2, monday, 12, 1),
+            totalPresses = 100,
+        )
+
+        assertThat(stats.values.map { it.everyone }).containsExactly(EveryoneStats(100), EveryoneStats(100))
+        assertThat(stats.values.map { it.count }).containsExactly(3, 1)
     }
 }

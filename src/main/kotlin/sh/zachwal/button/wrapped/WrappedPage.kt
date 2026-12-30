@@ -23,6 +23,9 @@ import sh.zachwal.button.sharedhtml.headSetup
 import java.time.format.TextStyle
 import java.util.Locale
 
+/** Shorter streaks aren't worth mentioning. */
+private const val MIN_STREAK_SHOWN = 3
+
 /**
  * One full-screen card. Cards with a [question] start as a button that reveals the answer.
  *
@@ -41,11 +44,14 @@ private fun cards(wrapped: Wrapped): List<Card> = listOfNotNull(
     weekdayCard(wrapped),
     timeCard(wrapped),
     peakCard(wrapped),
+    biggestDayCard(wrapped),
+    sessionCard(wrapped),
     textsCard(wrapped),
     answeredCard(wrapped),
     peopleCard(wrapped),
     partyCard(wrapped),
     buddyCard(wrapped),
+    everyoneCard(wrapped),
     summaryCard(wrapped),
 )
 
@@ -122,7 +128,12 @@ private fun daysCard(wrapped: Wrapped) = Card("days", "You pressed on…") {
     h2 { +if (wrapped.stats.uniqueDaysCount == 1) "day." else "different days." }
     div(classes = "middle") {
         graphic(yearGrid(wrapped.year, wrapped.stats.pressesByDate.keys))
-        span(classes = "pill") { +"${ordinal(wrapped.stats.uniqueDaysRank)} overall" }
+        div(classes = "pills") {
+            span(classes = "pill") { +"${ordinal(wrapped.stats.uniqueDaysRank)} overall" }
+            if (wrapped.stats.longestStreak >= MIN_STREAK_SHOWN) {
+                span(classes = "pill") { +"${wrapped.stats.longestStreak} days in a row" }
+            }
+        }
     }
 }
 
@@ -277,6 +288,44 @@ private fun buddyCard(wrapped: Wrapped): Card? {
             val minutes = if (buddy.sharedMinutes == 1) "minute" else "minutes"
             span(classes = "pill") { +"${formatCount(buddy.sharedMinutes)} $minutes pressing together" }
         }
+    }
+}
+
+private fun biggestDayCard(wrapped: Wrapped) = Card("biggest-day", "Your biggest day was…") {
+    val presses = wrapped.stats.pressesByDate.getValue(wrapped.biggestDay)
+    h2 { +"Your biggest day was…" }
+    bigText(formatMonthAndDay(wrapped.biggestDay), maxSize = 76, maxWidth = 330)
+    p(classes = "unit") { +"${formatCount(presses)} ${pressOrPresses(presses)}" }
+    div(classes = "middle") {
+        // The date is already written above
+        div(classes = "calendar") {
+            attributes["aria-hidden"] = "true"
+            bigText("${wrapped.biggestDay.dayOfMonth}", maxSize = 188, maxWidth = 260)
+        }
+    }
+}
+
+/** Null if there was never a second press within a minute of the first, or all were within a second. */
+private fun sessionCard(wrapped: Wrapped): Card? {
+    val millis = wrapped.stats.longestSession.millis
+    if (millis < 1000) return null
+    return Card("session", "Your longest session was…") {
+        h2 { +"Your longest session was…" }
+        bigText(formatDuration(millis), maxSize = 104, maxWidth = 330)
+        div(classes = "middle") {
+            graphic(stopwatch(millis))
+        }
+    }
+}
+
+private fun everyoneCard(wrapped: Wrapped) = Card("everyone", "Together, we pressed…") {
+    val presses = wrapped.stats.everyone.presses
+    h2 { +"Together, we pressed…" }
+    bigText(formatCount(presses), maxSize = 96, maxWidth = 330)
+    h2 { +if (presses == 1) "time." else "times." }
+    // A field of little buttons, drawn by wrapped.css
+    div(classes = "crowd") {
+        attributes["aria-hidden"] = "true"
     }
 }
 

@@ -31,6 +31,18 @@ data class WrappedStats(
     /** How many other contacts pressed in the same minute as them at least once. */
     val peoplePressedWith: Int,
     val buddy: BuddyStats?,
+    /** In days. */
+    val longestStreak: Int,
+    val longestSession: LongestSessionStats,
+    val everyone: EveryoneStats,
+)
+
+data class LongestSessionStats(val startedAt: Instant, val millis: Long)
+
+/** The same for every contact. */
+data class EveryoneStats(
+    /** Includes signed-out presses. */
+    val presses: Int,
 )
 
 /** The person they pressed with most, stored by contact id since names can change. */
