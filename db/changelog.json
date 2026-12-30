@@ -97,6 +97,11 @@
     },
     {
       "include": {
+        "file": "20_default_quiet_hours.json"
+      }
+    },
+    {
+      "include": {
         "file": "22_add_press_long_duration_index.json"
       }
     }

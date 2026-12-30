@@ -1,0 +1,33 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "20_default_quiet_hours",
+        "author": "zach",
+        "changes": [
+          {
+            "addDefaultValue": {
+              "tableName": "contact",
+              "columnName": "quiet_hours_start",
+              "columnDataType": "time",
+              "defaultValue": "23:00:00"
+            }
+          },
+          {
+            "addDefaultValue": {
+              "tableName": "contact",
+              "columnName": "quiet_hours_end",
+              "columnDataType": "time",
+              "defaultValue": "07:00:00"
+            }
+          },
+          {
+            "sql": {
+              "sql": "UPDATE contact SET quiet_hours_start = '23:00:00', quiet_hours_end = '07:00:00', timezone = COALESCE(timezone, 'America/New_York') WHERE quiet_hours_start IS NULL AND quiet_hours_end IS NULL"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
