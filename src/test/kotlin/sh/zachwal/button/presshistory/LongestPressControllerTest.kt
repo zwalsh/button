@@ -32,7 +32,7 @@ internal class LongestPressControllerTest {
         initUmami(UmamiConfig(umamiUrl = "", websiteId = ""))
         routing { with(controller) { longestPresses() } }
         val time = Instant.parse("2026-12-24T03:00:00Z")
-        every { pressDAO.longestPressByContact(Instant.parse("2026-12-22T03:58:00Z"), 50) } returns
+        every { pressDAO.longestPressByContact(Instant.parse("2026-12-23T21:16:00Z"), 50) } returns
             listOf(LongestPress("Alice", time, time.plusSeconds(125)))
 
         val response = client.get("/longest-presses")

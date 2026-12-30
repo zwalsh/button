@@ -28,8 +28,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** When the multi-touch fix went live. Durations recorded before it are unreliable. */
-private val RELIABLE_SINCE = Instant.parse("2026-12-22T03:58:00Z")
+/** About when the fix for stuck touch presses (#151) went live. Durations recorded before it are unreliable. */
+private val RELIABLE_SINCE = Instant.parse("2026-12-23T21:16:00Z")
 private const val MAX_ROWS = 50
 private val DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US).withZone(ZoneId.of("America/New_York"))
 
