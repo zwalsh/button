@@ -725,14 +725,21 @@ main::-webkit-scrollbar {
   background: #121444;
 }
 
-/* The whole width of the card, down to its bottom edge: rows of little buttons, a few of them pressed */
+/*
+ * The whole width of the card, down to its bottom edge: rows of little buttons, a few of them pressed.
+ * The staggered rows are a second image, so that no button crosses the edge of a repeat: phones can
+ * show a thin line there.
+ */
 .crowd {
   flex: 1;
   width: 100vw;
   margin: calc(var(--u) * 30) 0 calc(var(--u) * -58);
-  background: linear-gradient(transparent calc(100% - var(--u) * 90), #121444 calc(100% - var(--u) * 30)),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 152'%3E%3Cdefs%3E%3Cg id='r'%3E%3Ccircle cy='4' r='16' fill='%23a80800'/%3E%3Ccircle r='16' fill='%23f00000'/%3E%3C/g%3E%3Cg id='g'%3E%3Ccircle cy='4' r='16' fill='%23117532'/%3E%3Ccircle cy='2' r='16' fill='%230fc90f'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23r' x='20' y='18'/%3E%3Cuse href='%23r' x='60' y='18'/%3E%3Cuse href='%23g' x='100' y='18'/%3E%3Cuse href='%23r' x='140' y='18'/%3E%3Cuse href='%23r' x='0' y='56'/%3E%3Cuse href='%23r' x='40' y='56'/%3E%3Cuse href='%23r' x='80' y='56'/%3E%3Cuse href='%23r' x='120' y='56'/%3E%3Cuse href='%23r' x='160' y='56'/%3E%3Cuse href='%23g' x='20' y='94'/%3E%3Cuse href='%23r' x='60' y='94'/%3E%3Cuse href='%23r' x='100' y='94'/%3E%3Cuse href='%23r' x='140' y='94'/%3E%3Cuse href='%23r' x='0' y='132'/%3E%3Cuse href='%23r' x='40' y='132'/%3E%3Cuse href='%23r' x='80' y='132'/%3E%3Cuse href='%23g' x='120' y='132'/%3E%3Cuse href='%23r' x='160' y='132'/%3E%3C/svg%3E")
-    top center / calc(var(--u) * 176) repeat;
+  background:
+    linear-gradient(transparent calc(100% - var(--u) * 90), #121444 calc(100% - var(--u) * 30)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 152'%3E%3Cdefs%3E%3Cg id='r'%3E%3Ccircle cy='4' r='16' fill='%23a80800'/%3E%3Ccircle r='16' fill='%23f00000'/%3E%3C/g%3E%3Cg id='g'%3E%3Ccircle cy='4' r='16' fill='%23117532'/%3E%3Ccircle cy='2' r='16' fill='%230fc90f'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23r' x='20' y='18'/%3E%3Cuse href='%23r' x='60' y='18'/%3E%3Cuse href='%23g' x='100' y='18'/%3E%3Cuse href='%23r' x='140' y='18'/%3E%3Cuse href='%23g' x='20' y='94'/%3E%3Cuse href='%23r' x='60' y='94'/%3E%3Cuse href='%23r' x='100' y='94'/%3E%3Cuse href='%23r' x='140' y='94'/%3E%3C/svg%3E")
+    top center / calc(var(--u) * 176) repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 152'%3E%3Cdefs%3E%3Cg id='r'%3E%3Ccircle cy='4' r='16' fill='%23a80800'/%3E%3Ccircle r='16' fill='%23f00000'/%3E%3C/g%3E%3Cg id='g'%3E%3Ccircle cy='4' r='16' fill='%23117532'/%3E%3Ccircle cy='2' r='16' fill='%230fc90f'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23r' x='20' y='18'/%3E%3Cuse href='%23r' x='60' y='18'/%3E%3Cuse href='%23r' x='100' y='18'/%3E%3Cuse href='%23r' x='140' y='18'/%3E%3Cuse href='%23r' x='20' y='94'/%3E%3Cuse href='%23r' x='60' y='94'/%3E%3Cuse href='%23g' x='100' y='94'/%3E%3Cuse href='%23r' x='140' y='94'/%3E%3C/svg%3E")
+    top calc(var(--u) * 41.8) left calc(50% + var(--u) * 22) / calc(var(--u) * 176) repeat;
 }
 
 /* Summary */
