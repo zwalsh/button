@@ -33,33 +33,56 @@ internal fun yearGrid(year: Int, dates: Set<LocalDate>): String {
     return svg(362, 392, "The days you pressed, month by month", rows)
 }
 
-/** A 24-hour clock with midnight at the top, and a longer mark for each hour with more presses. */
-internal fun hourRing(hours: List<Int>, favorite: Int): String {
-    val max = hours.max()
-    val marks = hours.mapIndexed { hour, presses ->
+/**
+ * A 24-hour clock with midnight at the top, and a longer mark for each hour pressed on more days.
+ *
+ * @param days on how many dates each hour was pressed, midnight first
+ */
+internal fun hourRing(days: List<Int>, favorite: Int): String {
+    val max = days.max()
+    val marks = days.mapIndexed { hour, count ->
         val angle = hour * 2 * PI / 24 - PI / 2
-        val end = 111 + 58.0 * presses / max
-        val (x1, y1) = 175 + 110 * cos(angle) to 175 + 110 * sin(angle)
-        val (x2, y2) = 175 + end * cos(angle) to 175 + end * sin(angle)
+        val end = 115 + 57.0 * count / max
+        val (x1, y1) = 180 + 114 * cos(angle) to 180 + 114 * sin(angle)
+        val (x2, y2) = 180 + end * cos(angle) to 180 + end * sin(angle)
         val style = if (hour == favorite) "class=\"favorite\" style=\"--i: $hour\"" else "style=\"--i: $hour\""
         """<line $style x1="${x1.svg()}" y1="${y1.svg()}" x2="${x2.svg()}" y2="${y2.svg()}"/>"""
     }.joinToString("")
-    return svg(350, 350, "Your presses by hour of the day", marks)
+    val labels = """<text x="180" y="98">12AM</text><text x="267" y="185">6AM</text>""" +
+        """<text x="180" y="272">12PM</text><text x="93" y="185">6PM</text>"""
+    return svg(360, 360, "The days you pressed, by hour of the day", marks + labels)
 }
 
-internal fun weekdayBars(presses: Map<DayOfWeek, Int>, favorite: DayOfWeek): String {
-    val max = presses.values.max()
-    // Sunday first
-    val days = listOf(DayOfWeek.SUNDAY) + DayOfWeek.entries.filter { it != DayOfWeek.SUNDAY }
-    val bars = days.mapIndexed { i, day ->
-        val height = 8 + 80.0 * presses.getValue(day) / max
-        val x = 6 + i * 47
-        val attributes = """x="$x" width="34" height="${height.svg()}" rx="8""""
+/** The tallest stack in [weekdayStacks]. A year has up to 53 of each weekday. */
+private const val MOST_DISCS = 12
+
+/**
+ * A stack of little buttons for each day of the week, Sunday first: one for each date pressed on that
+ * weekday, or scaled so the tallest stack has [MOST_DISCS].
+ */
+internal fun weekdayStacks(days: Map<DayOfWeek, Int>, favorite: DayOfWeek): String {
+    val max = days.values.max()
+    val sundayFirst = listOf(DayOfWeek.SUNDAY) + DayOfWeek.entries.filter { it != DayOfWeek.SUNDAY }
+    val stacks = sundayFirst.mapIndexed { column, day ->
+        val count = days.getValue(day)
+        // Rounds down, so only as many days as the most gives a stack as tall
+        val discs = when {
+            max <= MOST_DISCS -> count
+            count == 0 -> 0
+            else -> maxOf(1, count * MOST_DISCS / max)
+        }
+        val x = 24.0 + column * 48.3
+        val left = (x - 22).svg()
+        val stack = (0 until discs).joinToString("") { level ->
+            val y = 355 - level * 31
+            """<g class="coin" style="--i: ${column + level}">""" +
+                """<path class="edge" d="M$left ${y}v19a22 10 0 0 0 44 0v-19z"/>""" +
+                """<ellipse class="top" cx="${x.svg()}" cy="$y" rx="22" ry="10"/></g>"""
+        }
+        val empty = """<ellipse class="empty" cx="${x.svg()}" cy="374" rx="22" ry="10"/>"""
         val favoriteClass = if (day == favorite) " favorite" else ""
-        """<g class="bar$favoriteClass" style="--i: $i">""" +
-            """<rect class="edge" y="${(96 - height).svg()}" $attributes/>""" +
-            """<rect class="top" y="${(90 - height).svg()}" $attributes/>""" +
-            """<text x="${x + 17}" y="118">${day.name.first()}</text></g>"""
+        """<g class="stack$favoriteClass">${stack.ifEmpty { empty }}""" +
+            """<text x="${x.svg()}" y="416">${day.name.first()}</text></g>"""
     }.joinToString("")
-    return svg(328, 122, "Your presses by day of the week", bars)
+    return svg(338, 424, "The days you pressed, by day of the week", stacks)
 }

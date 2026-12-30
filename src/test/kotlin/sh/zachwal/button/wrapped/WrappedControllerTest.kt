@@ -12,6 +12,7 @@ import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import sh.zachwal.button.features.configureStatusPages
 import sh.zachwal.button.testing.withContactTestApp
+import java.time.LocalDate
 
 class WrappedControllerTest {
 
@@ -50,8 +51,31 @@ class WrappedControllerTest {
             assertThat(page).contains("3,131")
             assertThat(page).contains("2nd overall")
             assertThat(page).contains("3rd overall")
-            assertThat(page).contains("on Sundays at…")
+            assertThat(page).contains("You pressed most often on…")
+            assertThat(page).contains("Sundays")
+            assertThat(page).contains("You pressed most often at…")
             assertThat(page).contains("12PM")
+            assertThat(page).contains(">1 Sunday<")
+            assertThat(page).contains(">1 day<")
+        }
+    }
+
+    @Test
+    fun `the weekday and time cards say how many different days they're about`() {
+        val monday = LocalDate.of(2025, 6, 2)
+        val stats = wrappedStats().copy(
+            pressesByDate = mapOf(monday to 5, monday.plusWeeks(1) to 1, monday.plusDays(1) to 1),
+            daysByHour = hours(9 to 3, 16 to 1),
+        )
+        every { service.wrapped(2025, "id") } returns Wrapped(2025, "Al", stats)
+
+        withContactTestApp {
+            routing { with(controller) { wrappedRoute() } }
+
+            val page = client.get("/wrapped/2025/id").bodyAsText()
+
+            assertThat(page).contains(">2 different Mondays<")
+            assertThat(page).contains(">3 different days<")
         }
     }
 }

@@ -64,7 +64,7 @@ class WrappedStatsCalculatorTest {
     }
 
     @Test
-    fun `adds up hours into dates and weekdays`() {
+    fun `adds up hours into dates and hours of the day`() {
         val nextMonday = monday.plusDays(7)
         val sunday = monday.plusDays(6)
 
@@ -78,9 +78,18 @@ class WrappedStatsCalculatorTest {
         assertThat(stats.count).isEqualTo(15)
         assertThat(stats.uniqueDaysCount).isEqualTo(3)
         assertThat(stats.pressesByDate).containsExactly(monday, 3, sunday, 4, nextMonday, 8)
-        assertThat(stats.pressesByWeekdayHour[0][0]).isEqualTo(1)
-        assertThat(stats.pressesByWeekdayHour[0][23]).isEqualTo(10)
-        assertThat(stats.pressesByWeekdayHour[6][23]).isEqualTo(4)
-        assertThat(stats.pressesByWeekdayHour.flatten().sum()).isEqualTo(15)
+        assertThat(stats.daysByHour).isEqualTo(hours(0 to 1, 23 to 3))
+        assertThat(stats.pressesByHour).isEqualTo(hours(0 to 1, 23 to 14))
+    }
+
+    @Test
+    fun `one huge session doesn't outweigh an hour used on more days`() {
+        val stats = calculate(
+            HourlyPresses(1, monday, 16, 1000),
+            HourlyPresses(1, monday.plusDays(1), 9, 1),
+            HourlyPresses(1, monday.plusDays(2), 9, 1),
+        ).getValue(1)
+
+        assertThat(Wrapped(2025, "Ann", stats).favoriteHour).isEqualTo(9)
     }
 }

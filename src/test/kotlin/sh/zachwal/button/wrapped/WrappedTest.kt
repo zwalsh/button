@@ -3,18 +3,75 @@ package sh.zachwal.button.wrapped
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 class WrappedTest {
 
+    private val monday = LocalDate.of(2025, 6, 2)
+    private val wednesday = monday.plusDays(2)
+
+    private fun wrapped(
+        pressesByDate: Map<LocalDate, Int> = mapOf(monday to 1),
+        daysByHour: List<Int> = hours(12 to 1),
+        pressesByHour: List<Int> = hours(12 to 1),
+    ) = Wrapped(
+        2025,
+        "Ann",
+        wrappedStats().copy(pressesByDate = pressesByDate, daysByHour = daysByHour, pressesByHour = pressesByHour)
+    )
+
     @Test
-    fun `favorite hour is the busiest hour of the favorite day, not of the week`() {
-        val wrapped = Wrapped(
-            2026,
-            "Ann",
-            wrappedStats().copy(
-                // Wednesday is the busiest day, but 9AM Monday is the busiest hour
-                pressesByWeekdayHour = weekdayHours((0 to 9) to 50, (2 to 16) to 40, (2 to 17) to 30)
-            )
+    fun `favorite day is the weekday pressed on the most dates, not the one with the most presses`() {
+        val wrapped = wrapped(pressesByDate = mapOf(monday to 500, wednesday to 1, wednesday.plusWeeks(1) to 1))
+
+        assertThat(wrapped.favoriteDay).isEqualTo(DayOfWeek.WEDNESDAY)
+        assertThat(wrapped.daysByWeekday.getValue(DayOfWeek.WEDNESDAY)).isEqualTo(2)
+        assertThat(wrapped.daysByWeekday.getValue(DayOfWeek.MONDAY)).isEqualTo(1)
+        assertThat(wrapped.daysByWeekday.getValue(DayOfWeek.SUNDAY)).isEqualTo(0)
+    }
+
+    @Test
+    fun `weekdays tied on dates go to the one with more presses`() {
+        val wrapped = wrapped(pressesByDate = mapOf(monday to 1, wednesday to 2))
+
+        assertThat(wrapped.favoriteDay).isEqualTo(DayOfWeek.WEDNESDAY)
+    }
+
+    @Test
+    fun `weekdays tied on dates and presses go to the earlier one, starting from Monday`() {
+        val sunday = monday.minusDays(1)
+
+        val wrapped = wrapped(pressesByDate = mapOf(sunday to 1, wednesday to 1))
+
+        assertThat(wrapped.favoriteDay).isEqualTo(DayOfWeek.WEDNESDAY)
+    }
+
+    @Test
+    fun `favorite hour is the one pressed on the most dates, not the one with the most presses`() {
+        val wrapped = wrapped(daysByHour = hours(9 to 3, 16 to 1), pressesByHour = hours(9 to 3, 16 to 500))
+
+        assertThat(wrapped.favoriteHour).isEqualTo(9)
+    }
+
+    @Test
+    fun `hours tied on dates go to the one with more presses`() {
+        val wrapped = wrapped(daysByHour = hours(9 to 2, 16 to 2), pressesByHour = hours(9 to 2, 16 to 3))
+
+        assertThat(wrapped.favoriteHour).isEqualTo(16)
+    }
+
+    @Test
+    fun `hours tied on dates and presses go to the earlier one`() {
+        val wrapped = wrapped(daysByHour = hours(9 to 2, 16 to 2), pressesByHour = hours(9 to 2, 16 to 2))
+
+        assertThat(wrapped.favoriteHour).isEqualTo(9)
+    }
+
+    @Test
+    fun `favorite hour counts every weekday, not only the favorite one`() {
+        val wrapped = wrapped(
+            pressesByDate = mapOf(wednesday to 1, wednesday.plusWeeks(1) to 1, monday to 1),
+            daysByHour = hours(9 to 2, 16 to 3),
         )
 
         assertThat(wrapped.favoriteDay).isEqualTo(DayOfWeek.WEDNESDAY)

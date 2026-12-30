@@ -14,6 +14,8 @@ data class WrappedStats(
     val uniqueDaysPercentile: Int,
     /** Only days with presses. */
     val pressesByDate: Map<LocalDate, Int>,
-    /** Seven days, Monday first, each with 24 hours, midnight first. */
-    val pressesByWeekdayHour: List<List<Int>>,
+    /** On how many dates they pressed in each of the 24 hours, midnight first. */
+    val daysByHour: List<Int>,
+    /** Presses in each of the 24 hours over the whole year, midnight first. */
+    val pressesByHour: List<Int>,
 )
