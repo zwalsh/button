@@ -1,5 +1,6 @@
 package sh.zachwal.button.wrapped
 
+import java.time.Instant
 import java.time.LocalDate
 
 /** A value for each of the 24 hours, from (hour to value) pairs. The other hours are 0. */
@@ -18,4 +19,7 @@ fun wrappedStats() = WrappedStats(
     pressesByDate = mapOf(LocalDate.of(2023, 12, 10) to 3000, LocalDate.of(2023, 12, 13) to 131),
     daysByHour = hours(12 to 1, 16 to 1),
     pressesByHour = hours(12 to 3000, 16 to 131),
+    busiestMinute = BusiestMinuteStats(Instant.parse("2023-12-10T17:00:00Z"), 384),
+    textsTriggered = 1232,
+    biggestParty = BiggestPartyStats(Instant.parse("2023-07-05T01:41:00Z"), listOf(7, 8)),
 )

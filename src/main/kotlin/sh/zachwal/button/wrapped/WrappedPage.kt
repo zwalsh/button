@@ -34,12 +34,15 @@ private class Card(
     val answer: DIV.() -> Unit,
 )
 
-private fun cards(wrapped: Wrapped): List<Card> = listOf(
+private fun cards(wrapped: Wrapped): List<Card> = listOfNotNull(
     welcomeCard(wrapped),
     pressesCard(wrapped),
     daysCard(wrapped),
     weekdayCard(wrapped),
     timeCard(wrapped),
+    peakCard(wrapped),
+    textsCard(wrapped),
+    partyCard(wrapped),
     summaryCard(wrapped),
 )
 
@@ -135,14 +138,101 @@ private fun timeCard(wrapped: Wrapped) = Card("time", "You pressed most often at
     }
 }
 
+private fun peakCard(wrapped: Wrapped) = Card("peak", "Your peak press speed was…") {
+    val minute = wrapped.stats.busiestMinute
+    h2 { +"Your peak press speed was…" }
+    div(classes = "middle") {
+        div(classes = "rings") {
+            repeat(PEAK_RINGS) {
+                span(classes = "ring") {
+                    attributes["aria-hidden"] = "true"
+                    attributes["style"] = "--i: ${it + 1}"
+                }
+            }
+            div(classes = "disc") {
+                if (minute.presses >= PRESSES_FOR_PER_SECOND) {
+                    bigText(formatPerSecond(minute.presses), maxSize = 112, maxWidth = 230)
+                    p(classes = "unit") { +"per second" }
+                } else {
+                    bigText("${minute.presses}", maxSize = 112, maxWidth = 230)
+                    p(classes = "unit") { +"${pressOrPresses(minute.presses)} in one minute" }
+                }
+            }
+        }
+    }
+    p(classes = "when") { +formatDate(minute.startedAt) }
+}
+
+private const val PEAK_RINGS = 4
+
+/** Enough to fill the card. */
+private const val TEXT_BUBBLES = 10
+
+private fun textsCard(wrapped: Wrapped): Card? {
+    val texts = wrapped.textsTriggered ?: return null
+    return Card("texts", "You triggered…") {
+        h2 { +"You triggered…" }
+        div(classes = "middle") {
+            div(classes = "bubbles") {
+                attributes["aria-hidden"] = "true"
+                repeat(TEXT_BUBBLES) {
+                    span(classes = "bubble") {
+                        attributes["style"] = "--i: $it"
+                        +"Someone's pressing The Button!"
+                    }
+                }
+            }
+            div(classes = "total") {
+                bigText(formatCount(texts), maxSize = 104, maxWidth = 260)
+                p(classes = "unit") { +if (texts == 1) "text!" else "texts!" }
+            }
+        }
+    }
+}
+
+private fun partyCard(wrapped: Wrapped): Card? {
+    val party = wrapped.stats.biggestParty ?: return null
+    val names = party.otherContactIds.mapNotNull { wrapped.namesByContactId[it] }
+    val seats = seatNames(names)
+    return Card("party", "Your biggest Button Party…") {
+        h2 { +"Your biggest Button Party…" }
+        div(classes = "middle") {
+            div(classes = "guests") {
+                graphic(partyLines(seats.map { (_, slot) -> slot }))
+                div(classes = "disc") {
+                    bigText("${party.otherContactIds.size + 1}", maxSize = 92, maxWidth = 150)
+                    p(classes = "unit") { +"at once" }
+                }
+                seats.forEachIndexed { i, (name, slot) ->
+                    span(classes = "name") {
+                        attributes["style"] =
+                            "--x: ${slot.x}; --y: ${slot.y}; --width: ${slot.maxWidth}; --i: $i"
+                        +name
+                    }
+                }
+            }
+        }
+        p(classes = "when") { +formatDateTime(party.minute) }
+    }
+}
+
+private fun pressOrPresses(count: Int) = if (count == 1) "press" else "presses"
+
 private fun summaryCard(wrapped: Wrapped) = Card("summary") {
     h2 { +"${wrapped.name}’s ${wrapped.year}" }
     div(classes = "tiles") {
-        val presses = if (wrapped.stats.count == 1) "press" else "presses"
+        val presses = pressOrPresses(wrapped.stats.count)
         tile("presses", formatCount(wrapped.stats.count), "$presses · ${ordinal(wrapped.stats.rank)} overall")
         tile("days", "${wrapped.stats.uniqueDaysCount}", if (wrapped.stats.uniqueDaysCount == 1) "day" else "days")
         tile("weekday", wrapped.favoriteDay.getDisplayName(TextStyle.SHORT, Locale.US), "favorite day")
         tile("time", formatHour(wrapped.favoriteHour), "favorite time")
+        val peak = wrapped.stats.busiestMinute.presses
+        val speed = if (peak >= PRESSES_FOR_PER_SECOND) "${formatPerSecond(peak)}/sec" else "$peak/min"
+        tile("peak", speed, "peak speed")
+        wrapped.textsTriggered?.let { tile("texts", formatCount(it), if (it == 1) "text triggered" else "texts triggered") }
+        wrapped.stats.biggestParty?.let {
+            tile("party", "${it.otherContactIds.size + 1} at once", "biggest party")
+        }
     }
     div(classes = "ending") {
         a(href = "/", classes = "disc press") { +"Press" }

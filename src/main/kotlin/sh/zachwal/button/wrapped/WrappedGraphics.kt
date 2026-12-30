@@ -53,6 +53,14 @@ internal fun hourRing(days: List<Int>, favorite: Int): String {
     return svg(360, 360, "The days you pressed, by hour of the day", marks + labels)
 }
 
+/** A line from the middle of the party to each name. */
+internal fun partyLines(slots: List<NameSlot>): String {
+    val lines = slots.joinToString("") {
+        """<line x1="$PARTY_CENTER_X" y1="$PARTY_CENTER_Y" x2="${it.x}" y2="${it.y}"/>"""
+    }
+    return """<svg viewBox="0 0 $PARTY_WIDTH $PARTY_HEIGHT" aria-hidden="true">$lines</svg>"""
+}
+
 /** The tallest stack in [weekdayStacks]. A year has up to 53 of each weekday. */
 private const val MOST_DISCS = 12
 

@@ -138,6 +138,12 @@ class WrappedService @Inject constructor(
         }[contact.id]
             ?: throw NotFoundException("No presses in $year for contact ${contact.id}")
 
-        return Wrapped(year, contact.name, stats)
+        val otherContactIds = stats.biggestParty?.otherContactIds.orEmpty().toSet()
+        // Looked up now, not cached with the stats, since names can change
+        val namesByContactId = contactDAO.selectContacts()
+            .filter { it.id in otherContactIds }
+            .associate { it.id to it.name }
+
+        return Wrapped(year, contact.name, stats, namesByContactId)
     }
 }
