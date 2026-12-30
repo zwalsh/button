@@ -264,7 +264,8 @@ private fun peopleCard(wrapped: Wrapped): Card? {
 private const val SMALLEST_NAME = 36
 
 private fun buddyCard(wrapped: Wrapped): Card? {
-    val name = wrapped.stats.buddy?.let { wrapped.namesByContactId[it.contactId] } ?: return null
+    val buddy = wrapped.stats.buddy ?: return null
+    val name = wrapped.namesByContactId[buddy.contactId] ?: return null
     return Card("buddy", "You pressed most often with…") {
         h2 { +"You pressed most often with…" }
         p(classes = "big name") {
@@ -273,6 +274,8 @@ private fun buddyCard(wrapped: Wrapped): Card? {
         }
         div(classes = "middle") {
             graphic(twoButtons())
+            val minutes = if (buddy.sharedMinutes == 1) "minute" else "minutes"
+            span(classes = "pill") { +"${formatCount(buddy.sharedMinutes)} $minutes pressing together" }
         }
     }
 }

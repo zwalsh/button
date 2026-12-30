@@ -42,8 +42,8 @@ class WrappedStatsCalculatorTest {
     private fun calculatePressedWith(vararg others: PressedTogether) =
         calculate(HourlyPresses(1, monday, 12, 100), pressedTogether = others.toList()).getValue(1)
 
-    private fun together(otherContactId: Int, shared: Int, combined: Int) =
-        PressedTogether(1, otherContactId, sharedMinutes = shared, combinedMinutes = combined)
+    private fun together(otherContactId: Int, shared: Int) =
+        PressedTogether(1, otherContactId, sharedMinutes = shared)
 
     /** Stats for contacts 1, 2, 3... who pressed this many times each. */
     private fun calculateForCounts(vararg counts: Int) = calculate(
@@ -155,7 +155,7 @@ class WrappedStatsCalculatorTest {
 
     @Test
     fun `counts everyone pressed with, however briefly`() {
-        val stats = calculatePressedWith(together(2, shared = 1, combined = 50), together(3, shared = 9, combined = 10))
+        val stats = calculatePressedWith(together(2, shared = 1), together(3, shared = 9))
 
         assertThat(stats.peoplePressedWith).isEqualTo(2)
     }
@@ -169,25 +169,16 @@ class WrappedStatsCalculatorTest {
     }
 
     @Test
-    fun `buddy is the biggest overlap, not the most shared minutes`() {
-        val stats = calculatePressedWith(together(2, shared = 5, combined = 40), together(3, shared = 4, combined = 5))
-
-        assertThat(stats.buddy).isEqualTo(BuddyStats(3, 4))
+    fun `buddy is the person with the most shared minutes, even if it's only one`() {
+        assertThat(calculatePressedWith(together(2, shared = 4), together(3, shared = 5)).buddy)
+            .isEqualTo(BuddyStats(3, 5))
+        assertThat(calculatePressedWith(together(2, shared = 1)).buddy).isEqualTo(BuddyStats(2, 1))
     }
 
     @Test
-    fun `a buddy needs at least 3 shared minutes`() {
-        assertThat(calculatePressedWith(together(2, shared = 2, combined = 2)).buddy).isNull()
-        assertThat(calculatePressedWith(together(2, shared = 2, combined = 2), together(3, shared = 3, combined = 90)).buddy)
-            .isEqualTo(BuddyStats(3, 3))
-    }
+    fun `equal shared minutes go to the older contact`() {
+        val stats = calculatePressedWith(together(3, shared = 3), together(2, shared = 3))
 
-    @Test
-    fun `equal overlaps go to more shared minutes, then the older contact`() {
-        val moreMinutes = calculatePressedWith(together(2, shared = 3, combined = 6), together(3, shared = 6, combined = 12))
-        val older = calculatePressedWith(together(3, shared = 3, combined = 6), together(2, shared = 3, combined = 6))
-
-        assertThat(moreMinutes.buddy).isEqualTo(BuddyStats(3, 6))
-        assertThat(older.buddy).isEqualTo(BuddyStats(2, 3))
+        assertThat(stats.buddy).isEqualTo(BuddyStats(2, 3))
     }
 }

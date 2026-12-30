@@ -21,17 +21,19 @@ class WrappedPeopleCardsTest {
         assertThat(page).contains(">24</p><h2>different people.</h2>")
         assertThat(page).contains("You pressed most often with…")
         assertThat(page).contains(">Otis</p>")
+        assertThat(page).contains(">12 minutes pressing together<")
         assertThat(Regex("wrapped-card card-(\\w+)").findAll(page).map { it.groupValues[1] }.toList())
             .containsAtLeast("time", "answered", "people", "buddy", "summary").inOrder()
     }
 
     @Test
     fun `uses the singular for one`() {
-        val page = page(wrappedStats().copy(textsAnswered = 1, fastestAnswerMillis = 1500, peoplePressedWith = 1))
+        val page = page(wrappedStats().copy(textsAnswered = 1, fastestAnswerMillis = 1500, peoplePressedWith = 1, buddy = BuddyStats(2, 1)))
 
         assertThat(page).contains(">1</p><h2>time.</h2>")
         assertThat(page).contains("Fastest: 1 second<")
         assertThat(page).contains(">1</p><h2>different person.</h2>")
+        assertThat(page).contains(">1 minute pressing together<")
     }
 
     @Test

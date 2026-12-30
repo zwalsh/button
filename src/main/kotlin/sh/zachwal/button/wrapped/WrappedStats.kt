@@ -34,7 +34,11 @@ data class WrappedStats(
 )
 
 /** The person they pressed with most, stored by contact id since names can change. */
-data class BuddyStats(val contactId: Int, val sharedMinutes: Int)
+data class BuddyStats(
+    val contactId: Int,
+    /** Clock minutes in which both pressed. */
+    val sharedMinutes: Int,
+)
 
 data class BusiestMinuteStats(val startedAt: Instant, val presses: Int)
 

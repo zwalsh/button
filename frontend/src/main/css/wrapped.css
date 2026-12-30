@@ -583,6 +583,12 @@ main::-webkit-scrollbar {
   white-space: normal;
 }
 
+/* Small enough for thousands of minutes to fit on one line */
+.card-buddy .pill {
+  font-size: calc(var(--u) * 16);
+  white-space: nowrap;
+}
+
 .card-buddy .gap {
   fill: #4a1fa0;
 }

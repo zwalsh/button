@@ -282,8 +282,8 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         press(bob, "2025-06-02T16:00:59Z", "2025-06-02T16:01:59Z", "2025-06-02T16:06:00Z")
 
         assertThat(pressedTogetherIn2025()).containsExactly(
-            PressedTogether(ann, bob, sharedMinutes = 2, combinedMinutes = 4),
-            PressedTogether(bob, ann, sharedMinutes = 2, combinedMinutes = 4),
+            PressedTogether(ann, bob, sharedMinutes = 2),
+            PressedTogether(bob, ann, sharedMinutes = 2),
         )
     }
 
@@ -303,8 +303,8 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         }
 
         assertThat(pressedTogetherIn2025()).containsExactly(
-            PressedTogether(ann, bob, sharedMinutes = 1, combinedMinutes = 1),
-            PressedTogether(bob, ann, sharedMinutes = 1, combinedMinutes = 1),
+            PressedTogether(ann, bob, sharedMinutes = 1),
+            PressedTogether(bob, ann, sharedMinutes = 1),
         )
     }
 }

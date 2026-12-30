@@ -7,9 +7,6 @@ import java.time.Instant
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
-/** Fewer shared minutes than this could be a coincidence. */
-private const val MIN_BUDDY_MINUTES = 3
-
 /**
  * Calculates everyone's [WrappedStats] together, since ranks compare them anyway.
  */
@@ -87,17 +84,8 @@ class WrappedStatsCalculator @Inject constructor(
         return (100.0 * contactsAhead / otherContacts).roundToInt().coerceAtLeast(1)
     }
 
-    /**
-     * The person whose pressing overlapped most with this contact's: the minutes both pressed in, as a
-     * share of the minutes either did. Going by shared minutes alone would give nearly everyone the same
-     * few heavy pressers. Ties go to more shared minutes, then the older contact.
-     */
+    /** The person they shared the most minutes of pressing with. Ties go to the older contact. */
     private fun buddy(others: List<PressedTogether>): BuddyStats? = others
-        .filter { it.sharedMinutes >= MIN_BUDDY_MINUTES }
-        .maxWithOrNull(
-            compareBy<PressedTogether> { it.sharedMinutes.toDouble() / it.combinedMinutes }
-                .thenBy { it.sharedMinutes }
-                .thenByDescending { it.otherContactId }
-        )
+        .maxWithOrNull(compareBy<PressedTogether> { it.sharedMinutes }.thenByDescending { it.otherContactId })
         ?.let { BuddyStats(it.otherContactId, it.sharedMinutes) }
 }

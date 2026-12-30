@@ -137,23 +137,10 @@ interface WrappedDAO {
               select distinct contact_id, date_trunc('minute', time) as minute
               from press
               where time >= :from and time < :to and contact_id is not null
-            ),
-            totals as (
-              select contact_id, count(*) as minutes from active group by contact_id
-            ),
-            pairs as (
-              select a.contact_id, b.contact_id as other_contact_id, count(*) as shared
-              from active a join active b on b.minute = a.minute and b.contact_id <> a.contact_id
-              group by a.contact_id, b.contact_id
             )
-            select
-              p.contact_id,
-              p.other_contact_id,
-              p.shared as shared_minutes,
-              mine.minutes + theirs.minutes - p.shared as combined_minutes
-            from pairs p
-              join totals mine on mine.contact_id = p.contact_id
-              join totals theirs on theirs.contact_id = p.other_contact_id
+            select a.contact_id, b.contact_id as other_contact_id, count(*) as shared_minutes
+            from active a join active b on b.minute = a.minute and b.contact_id <> a.contact_id
+            group by a.contact_id, b.contact_id
         """
     )
     fun pressedTogether(from: Instant, to: Instant): List<PressedTogether>
