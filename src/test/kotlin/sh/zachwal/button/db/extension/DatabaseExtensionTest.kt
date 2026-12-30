@@ -37,6 +37,7 @@ class DatabaseExtensionTest {
             "notification",
             "contact_token",
             "wrapped_link",
+            "wrapped_stats",
             "contact_press_counts",
             "daily_stats",
             "daily_pressers"

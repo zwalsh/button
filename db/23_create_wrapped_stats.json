@@ -1,0 +1,65 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "23_create_wrapped_stats",
+        "author": "zach",
+        "changes": [
+          {
+            "createTable": {
+              "tableName": "wrapped_stats",
+              "remarks": "Each contact's Wrapped numbers for a year that has ended. Rows can be deleted to have them calculated again.",
+              "columns": [
+                {
+                  "column": {
+                    "name": "year",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "contact_id",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "stats",
+                    "type": "jsonb",
+                    "remarks": "WrappedStats as JSON",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "created_date",
+                    "type": "timestamp with time zone",
+                    "defaultValueComputed": "CURRENT_TIMESTAMP",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "addPrimaryKey": {
+              "tableName": "wrapped_stats",
+              "columnNames": "year, contact_id",
+              "constraintName": "pk_wrapped_stats"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

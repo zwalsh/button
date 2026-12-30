@@ -109,6 +109,11 @@
       "include": {
         "file": "22_add_press_long_duration_index.json"
       }
+    },
+    {
+      "include": {
+        "file": "23_create_wrapped_stats.json"
+      }
     }
   ]
 }
