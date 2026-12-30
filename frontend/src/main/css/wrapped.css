@@ -265,10 +265,9 @@ main::-webkit-scrollbar {
 }
 
 .card-weekday .big {
-  --edge: #8f3d00;
+  --edge: #c9661a;
   align-self: flex-start;
   margin-top: calc(var(--u) * 18);
-  color: white;
 }
 
 .card-weekday .graphic text {

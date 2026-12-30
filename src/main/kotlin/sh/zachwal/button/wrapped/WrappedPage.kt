@@ -20,6 +20,8 @@ import kotlinx.html.span
 import kotlinx.html.title
 import kotlinx.html.unsafe
 import sh.zachwal.button.sharedhtml.headSetup
+import java.time.format.TextStyle
+import java.util.Locale
 
 /**
  * One full-screen card. Cards with a [question] start as a button that reveals the answer.
@@ -139,7 +141,7 @@ private fun summaryCard(wrapped: Wrapped) = Card("summary") {
         val presses = if (wrapped.stats.count == 1) "press" else "presses"
         tile("presses", formatCount(wrapped.stats.count), "$presses · ${ordinal(wrapped.stats.rank)} overall")
         tile("days", "${wrapped.stats.uniqueDaysCount}", if (wrapped.stats.uniqueDaysCount == 1) "day" else "days")
-        tile("weekday", formatWeekdays(wrapped.favoriteDay), "favorite day")
+        tile("weekday", wrapped.favoriteDay.getDisplayName(TextStyle.SHORT, Locale.US), "favorite day")
         tile("time", formatHour(wrapped.favoriteHour), "favorite time")
     }
     div(classes = "ending") {
