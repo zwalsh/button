@@ -15,19 +15,15 @@ import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
-import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.StoredWrappedStats
 import sh.zachwal.button.db.jdbi.WrappedLink
 import sh.zachwal.button.random.RandomStringGenerator
 import sh.zachwal.button.sms.ControlledContactMessagingService
-import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
 import java.time.ZoneId
-import java.time.format.TextStyle.FULL
-import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -151,7 +147,7 @@ class WrappedService @Inject constructor(
         val stats = statsCache.get(year) { statsForYear(year) }[contact.id]
             ?: throw NotFoundException("No presses in $year for contact ${contact.id}")
 
-        return buildWrapped(year, contact, stats)
+        return Wrapped(year, contact.name, stats)
     }
 
     /**
@@ -175,31 +171,5 @@ class WrappedService @Inject constructor(
             logger.info("Stored Wrapped stats for {} contacts for {}", stats.size, year)
         }
         return stats
-    }
-
-    private fun buildWrapped(year: Int, contact: Contact, stats: WrappedStats): Wrapped {
-        val pressesByWeekday = stats.pressesByWeekdayHour.map { it.sum() }
-        val favoriteDayCount = pressesByWeekday.max()
-        val favoriteDay = DayOfWeek.of(pressesByWeekday.indexOf(favoriteDayCount) + 1)
-        val pressesByHour = (0..23).map { hour -> stats.pressesByWeekdayHour.sumOf { it[hour] } }
-        val favoriteHourCount = pressesByHour.max()
-        val favoriteHour = pressesByHour.indexOf(favoriteHourCount)
-        val favoriteHour12Hour = if (favoriteHour % 12 == 0) 12 else favoriteHour % 12
-        val favoriteHourAmPm = if (favoriteHour < 12) "AM" else "PM"
-
-        return Wrapped(
-            year = year,
-            name = contact.name,
-            count = stats.count,
-            favoriteDay = favoriteDay.getDisplayName(FULL, Locale.US),
-            favoriteDayCount = favoriteDayCount,
-            favoriteHourString = "$favoriteHour12Hour$favoriteHourAmPm",
-            favoriteHourCount = favoriteHourCount,
-            rank = stats.rank,
-            percentile = stats.percentile,
-            uniqueDaysCount = stats.uniqueDaysCount,
-            uniqueDaysRank = stats.uniqueDaysRank,
-            uniqueDaysPercentile = stats.uniqueDaysPercentile,
-        )
     }
 }

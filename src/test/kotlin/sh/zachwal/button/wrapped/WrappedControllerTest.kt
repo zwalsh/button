@@ -33,4 +33,24 @@ class WrappedControllerTest {
             assertThat(response.bodyAsText()).doesNotContain("internal details")
         }
     }
+
+    @Test
+    fun `the page shows the stats and escapes the name`() {
+        every { service.wrapped(2023, "id") } returns Wrapped(2023, "<b>Al</b>", wrappedStats())
+
+        withContactTestApp {
+            routing { with(controller) { wrappedRoute() } }
+
+            val response = client.get("/wrapped/2023/id")
+
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+            val page = response.bodyAsText()
+            assertThat(page).contains("Hi, &lt;b&gt;Al&lt;/b&gt;.")
+            assertThat(page).doesNotContain("<b>Al</b>")
+            assertThat(page).contains("3,131")
+            assertThat(page).contains("2nd overall")
+            assertThat(page).contains("on Sundays at…")
+            assertThat(page).contains("12PM")
+        }
+    }
 }

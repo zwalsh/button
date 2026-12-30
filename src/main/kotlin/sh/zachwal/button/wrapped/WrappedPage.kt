@@ -1,0 +1,185 @@
+package sh.zachwal.button.wrapped
+
+import kotlinx.html.ButtonType
+import kotlinx.html.DIV
+import kotlinx.html.FlowContent
+import kotlinx.html.HTML
+import kotlinx.html.a
+import kotlinx.html.body
+import kotlinx.html.button
+import kotlinx.html.div
+import kotlinx.html.h1
+import kotlinx.html.h2
+import kotlinx.html.head
+import kotlinx.html.link
+import kotlinx.html.main
+import kotlinx.html.p
+import kotlinx.html.script
+import kotlinx.html.section
+import kotlinx.html.span
+import kotlinx.html.title
+import kotlinx.html.unsafe
+import sh.zachwal.button.sharedhtml.headSetup
+import java.time.format.TextStyle
+import java.util.Locale
+
+/**
+ * One full-screen card. Cards with a [question] start as a button that reveals the answer.
+ *
+ * [name] sets the CSS class, such as "card-days", which picks the revealed card's color.
+ */
+private class Card(
+    val name: String,
+    val question: String? = null,
+    val answer: DIV.() -> Unit,
+)
+
+private fun cards(wrapped: Wrapped): List<Card> = listOf(
+    welcomeCard(wrapped),
+    pressesCard(wrapped),
+    daysCard(wrapped),
+    timeCard(wrapped),
+    summaryCard(wrapped),
+)
+
+fun HTML.wrappedPage(wrapped: Wrapped) {
+    attributes["lang"] = "en"
+    head {
+        title {
+            +"${wrapped.name}'s ${wrapped.year} Wrapped"
+        }
+        headSetup()
+        link(href = "/static/src/css/wrapped.css", rel = "stylesheet")
+        script {
+            type = "module"
+            src = "/static/src/js/wrapped.js"
+        }
+    }
+    body {
+        main {
+            val cards = cards(wrapped)
+            cards.forEachIndexed { i, card ->
+                section(classes = "wrapped-card card-${card.name}") {
+                    card.question?.let { question ->
+                        div(classes = "face question") {
+                            h2 { +question }
+                            div(classes = "middle") {
+                                button(classes = "disc press", type = ButtonType.button) { +"Press" }
+                            }
+                            cardEdges(i, cards.size)
+                        }
+                    }
+                    div(classes = "face answer") {
+                        if (card.question != null) {
+                            attributes["hidden"] = "hidden"
+                            attributes["tabindex"] = "-1"
+                        }
+                        card.answer(this)
+                        cardEdges(i, cards.size)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun welcomeCard(wrapped: Wrapped) = Card("welcome") {
+    h1 { +"Hi, ${wrapped.name}." }
+    div(classes = "disc") {
+        bigText("${wrapped.year}", maxSize = 126, maxWidth = 330)
+    }
+}
+
+private fun pressesCard(wrapped: Wrapped) = Card("presses", "You pressed the Button…") {
+    h2 { +"You pressed the Button…" }
+    div(classes = "middle") {
+        div(classes = "disc pressed") {
+            bigText(formatCount(wrapped.stats.count), maxSize = 92, maxWidth = 270, countUp = true)
+        }
+        p(classes = "unit") { +if (wrapped.stats.count == 1) "time" else "times" }
+        div(classes = "pills") {
+            span(classes = "pill") { +"${ordinal(wrapped.stats.rank)} overall" }
+            span(classes = "pill") { +"top ${wrapped.stats.percentile}%" }
+        }
+    }
+}
+
+private fun daysCard(wrapped: Wrapped) = Card("days", "You pressed on…") {
+    h2 { +"You pressed on…" }
+    bigText("${wrapped.stats.uniqueDaysCount}", maxSize = 122, maxWidth = 330)
+    h2 { +if (wrapped.stats.uniqueDaysCount == 1) "day." else "different days." }
+    div(classes = "middle") {
+        graphic(yearGrid(wrapped.year, wrapped.stats.pressesByDate.keys))
+    }
+}
+
+private fun timeCard(wrapped: Wrapped) = Card("time", "You pressed most often on…") {
+    val day = wrapped.favoriteDay.getDisplayName(TextStyle.FULL, Locale.US)
+    h2 { +"You pressed most often on ${day}s at…" }
+    div(classes = "middle") {
+        div(classes = "clock") {
+            graphic(hourRing(wrapped.favoriteDayHours, wrapped.favoriteHour))
+            div(classes = "disc") {
+                bigText(formatHour(wrapped.favoriteHour), maxSize = 52, maxWidth = 150)
+            }
+        }
+        graphic(weekdayBars(wrapped.pressesByWeekday, wrapped.favoriteDay))
+    }
+}
+
+private fun summaryCard(wrapped: Wrapped) = Card("summary") {
+    val day = wrapped.favoriteDay.getDisplayName(TextStyle.SHORT, Locale.US)
+    h2 { +"${wrapped.name}’s ${wrapped.year}" }
+    div(classes = "tiles") {
+        val presses = if (wrapped.stats.count == 1) "press" else "presses"
+        tile("presses", formatCount(wrapped.stats.count), "$presses · ${ordinal(wrapped.stats.rank)} overall")
+        tile("days", "${wrapped.stats.uniqueDaysCount}", if (wrapped.stats.uniqueDaysCount == 1) "day" else "days")
+        tile("time", "$day ${formatHour(wrapped.favoriteHour)}", "favorite time")
+    }
+    div(classes = "ending") {
+        a(href = "/", classes = "disc press") { +"Press" }
+        div {
+            button(classes = "share", type = ButtonType.button) { +"Share" }
+            p { +"button.zachwal.sh" }
+        }
+    }
+}
+
+private fun DIV.tile(name: String, value: String, label: String) {
+    val wide = name == "presses"
+    div(classes = "tile tile-$name") {
+        bigText(value, maxSize = if (wide) 64 else 38, maxWidth = if (wide) 300 else 128)
+        p { +label }
+    }
+}
+
+/** A swipe arrow, except on the last card, and dots showing how far along you are. */
+private fun DIV.cardEdges(index: Int, count: Int) {
+    if (index < count - 1) {
+        div(classes = "swipe") {
+            attributes["aria-hidden"] = "true"
+            unsafe { +"""<svg viewBox="0 0 24 14"><path d="M4 11l8-8 8 8"/></svg>""" }
+        }
+    }
+    div(classes = "progress-dots") {
+        attributes["aria-hidden"] = "true"
+        repeat(count) { span(classes = if (it == index) "current" else null) {} }
+    }
+}
+
+/**
+ * Text with a solid edge below it, like the Button. Long text shrinks to fit [maxWidth]. Sizes are in
+ * the page's own unit: a phone is about 390 wide.
+ */
+private fun FlowContent.bigText(text: String, maxSize: Int, maxWidth: Int, countUp: Boolean = false) {
+    p(classes = if (countUp) "big count-up" else "big") {
+        attributes["style"] = "--size: ${fitSize(text, maxSize, maxWidth)}"
+        +text
+    }
+}
+
+private fun FlowContent.graphic(svg: String) {
+    div(classes = "graphic") {
+        unsafe { +svg }
+    }
+}
