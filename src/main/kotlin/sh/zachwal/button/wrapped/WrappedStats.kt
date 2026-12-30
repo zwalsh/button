@@ -24,7 +24,17 @@ data class WrappedStats(
     val textsTriggered: Int,
     /** Null if they never pressed in the same minute as anyone else. */
     val biggestParty: BiggestPartyStats?,
+    /** Texts set off by someone else that they pressed soon after. */
+    val textsAnswered: Int,
+    /** From a text to their first press. Null if they never answered one. */
+    val fastestAnswerMillis: Long?,
+    /** How many other contacts pressed in the same minute as them at least once. */
+    val peoplePressedWith: Int,
+    val buddy: BuddyStats?,
 )
+
+/** The person they pressed with most, stored by contact id since names can change. */
+data class BuddyStats(val contactId: Int, val sharedMinutes: Int)
 
 data class BusiestMinuteStats(val startedAt: Instant, val presses: Int)
 

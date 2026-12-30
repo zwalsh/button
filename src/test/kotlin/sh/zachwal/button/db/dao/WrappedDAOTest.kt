@@ -9,6 +9,8 @@ import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.PressedTogether
+import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
 import java.time.Instant
 import java.time.LocalDate
@@ -198,5 +200,111 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         press(bob, "2025-01-01T04:59:00Z", "2026-01-01T05:00:00Z")
 
         assertThat(biggestPartiesIn2025()).isEmpty()
+    }
+
+    /** A text sent to each of [recipients] because [triggeredBy] pressed. */
+    private fun text(triggeredBy: Int?, sentAt: String, vararg recipients: Int) = jdbi.useHandle<Exception> { handle ->
+        val at = Instant.parse(sentAt)
+        val notificationId = handle.createQuery(
+            "insert into notification (sent_date, triggered_by_contact_id) values (:at, :by) returning id"
+        ).bind("at", at).bind("by", triggeredBy).mapTo(Int::class.java).one()
+        recipients.forEachIndexed { i, contactId ->
+            handle.execute(
+                "insert into sent_message (twilio_id, sent_date, contact_id, notification_id) values (?, ?, ?, ?)",
+                "$notificationId-$i", at, contactId, notificationId
+            )
+        }
+    }
+
+    private fun textsAnsweredIn2025() = wrappedDAO.textsAnswered(startOf2025, startOf2026)
+
+    @Test
+    fun `textsAnswered counts presses within 10 minutes of a text, and finds the fastest`() {
+        text(ann, "2025-06-02T16:00:00Z", bob)
+        press(bob, "2025-06-02T16:00:40Z", "2025-06-02T16:00:50Z")
+        text(ann, "2025-06-03T16:00:00Z", bob)
+        press(bob, "2025-06-03T16:00:15.500Z")
+        text(ann, "2025-06-04T16:00:00Z", bob)
+        press(bob, "2025-06-04T16:10:00Z") // too late
+
+        assertThat(textsAnsweredIn2025()).containsExactly(TextsAnswered(bob, answered = 2, fastestMillis = 15_500))
+    }
+
+    @Test
+    fun `textsAnswered leaves out texts that arrived while already pressing`() {
+        text(null, "2025-06-02T16:00:00Z", ann, bob)
+        press(ann, "2025-06-02T15:50:00.001Z", "2025-06-02T16:00:05Z")
+        press(bob, "2025-06-02T15:50:00Z", "2025-06-02T16:00:05Z")
+
+        assertThat(textsAnsweredIn2025()).containsExactly(TextsAnswered(bob, answered = 1, fastestMillis = 5_000))
+    }
+
+    @Test
+    fun `textsAnswered leaves out your own texts and texts that weren't for a press`() {
+        text(ann, "2025-06-02T16:00:00Z", ann)
+        press(ann, "2025-06-02T16:00:05Z")
+        jdbi.useHandle<Exception> {
+            it.execute(
+                "insert into sent_message (twilio_id, sent_date, contact_id) values ('wrapped', ?, ?)",
+                Instant.parse("2025-06-03T16:00:00Z"), ann
+            )
+        }
+        press(ann, "2025-06-03T16:00:05Z")
+
+        assertThat(textsAnsweredIn2025()).isEmpty()
+    }
+
+    @Test
+    fun `textsAnswered counts someone texted twice for one notification once`() {
+        text(ann, "2025-06-02T16:00:00Z", bob, bob)
+        press(bob, "2025-06-02T16:00:05Z")
+
+        assertThat(textsAnsweredIn2025()).containsExactly(TextsAnswered(bob, answered = 1, fastestMillis = 5_000))
+    }
+
+    @Test
+    fun `textsAnswered goes by the year the text was sent in Eastern time`() {
+        text(ann, "2025-01-01T04:59:59Z", bob)
+        press(bob, "2025-01-01T05:00:30Z")
+        text(ann, "2025-12-31T23:00:00Z", bob)
+        press(bob, "2025-12-31T23:00:20Z")
+        text(ann, "2026-01-01T05:00:00Z", bob)
+        press(bob, "2026-01-01T05:00:01Z")
+
+        assertThat(textsAnsweredIn2025()).containsExactly(TextsAnswered(bob, answered = 1, fastestMillis = 20_000))
+    }
+
+    private fun pressedTogetherIn2025() = wrappedDAO.pressedTogether(startOf2025, startOf2026)
+
+    @Test
+    fun `pressedTogether counts shared clock minutes, in both directions`() {
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:00:30Z", "2025-06-02T16:01:00Z", "2025-06-02T16:05:59Z")
+        press(bob, "2025-06-02T16:00:59Z", "2025-06-02T16:01:59Z", "2025-06-02T16:06:00Z")
+
+        assertThat(pressedTogetherIn2025()).containsExactly(
+            PressedTogether(ann, bob, sharedMinutes = 2, combinedMinutes = 4),
+            PressedTogether(bob, ann, sharedMinutes = 2, combinedMinutes = 4),
+        )
+    }
+
+    @Test
+    fun `pressedTogether leaves out signed-out presses and people who never overlapped`() {
+        press(ann, "2025-06-02T16:00:00Z")
+        press(null, "2025-06-02T16:00:00Z")
+        press(bob, "2025-06-02T17:00:00Z")
+
+        assertThat(pressedTogetherIn2025()).isEmpty()
+    }
+
+    @Test
+    fun `pressedTogether only counts minutes in the Eastern year`() {
+        listOf(ann, bob).forEach {
+            press(it, "2025-01-01T04:59:59Z", "2025-01-01T05:00:00Z", "2026-01-01T05:00:00Z")
+        }
+
+        assertThat(pressedTogetherIn2025()).containsExactly(
+            PressedTogether(ann, bob, sharedMinutes = 1, combinedMinutes = 1),
+            PressedTogether(bob, ann, sharedMinutes = 1, combinedMinutes = 1),
+        )
     }
 }

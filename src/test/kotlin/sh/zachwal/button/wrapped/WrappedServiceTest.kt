@@ -93,4 +93,19 @@ class WrappedServiceTest(private val jdbi: Jdbi) {
 
         assertThat(service().wrapped(2023, "id").namesByContactId).containsExactly(7, "Otis")
     }
+
+    @Test
+    fun `looks up the current name of the buddy, and no one else's`() {
+        every { contactDao.selectContacts() } returns listOf(contact(id = 2, name = "Otis"), contact(id = 3))
+        link(2023)
+
+        assertThat(service().wrapped(2023, "id").namesByContactId).containsExactly(2, "Otis")
+    }
+
+    @Test
+    fun `leaves out a buddy who no longer exists`() {
+        link(2023)
+
+        assertThat(service().wrapped(2023, "id").namesByContactId).isEmpty()
+    }
 }

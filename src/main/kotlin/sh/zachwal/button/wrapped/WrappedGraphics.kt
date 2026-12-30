@@ -94,3 +94,75 @@ internal fun weekdayStacks(days: Map<DayOfWeek, Int>, favorite: DayOfWeek): Stri
     }.joinToString("")
     return svg(338, 424, "The days you pressed, by day of the week", stacks)
 }
+
+/** A text arriving, and the Button being pressed in reply. */
+internal fun answeredText(): String {
+    val bubble = """<g class="bubble">""" +
+        """<path class="shadow" d="$BUBBLE" transform="translate(0 8)"/><path class="paper" d="$BUBBLE"/>""" +
+        """<circle class="edge" cx="52" cy="53" r="25"/><circle class="top" cx="52" cy="48" r="25"/>""" +
+        """<path class="words" d="M93 37h107M93 62h70"/></g>"""
+    val button = """<g class="reply">""" +
+        """<circle class="halo" cx="215" cy="220" r="112"/><circle class="halo" cx="215" cy="220" r="94"/>""" +
+        """<circle class="edge-pressed" cx="215" cy="226" r="76"/><circle class="pressed" cx="215" cy="220" r="76"/></g>"""
+    val taps = """<path class="taps" d="M118 154l-24-16M104 204l-30-3M150 119l-12-24"/>"""
+    return svg(338, 318, "A text, and the Button being pressed", bubble + button + taps)
+}
+
+/** A speech bubble with its tail at the bottom left. */
+private const val BUBBLE = "M40 8H214a36 36 0 0 1 36 36v14a36 36 0 0 1-36 36H62L20 118l10-32" +
+    "C16 80 8 68 8 54v-10A36 36 0 0 1 40 8z"
+
+private const val CROWD_WIDTH = 338.0
+private const val CROWD_HEIGHT = 390.0
+
+/** How far apart the rows of [crowd] are, relative to the space between discs in a row. */
+private const val ROW_SPACING = 0.9
+
+/** One little button for each of [people], as large as they can be and still all fit. */
+internal fun crowd(people: Int): String {
+    // The space each disc gets across, shrinking until there's room for everyone
+    var space = 200.0
+    var perRow: Int
+    var rows: Int
+    do {
+        space *= 0.98
+        // Half a space is left over, so that rows can be staggered
+        perRow = maxOf(1, (CROWD_WIDTH / space - 0.5).toInt())
+        rows = (people + perRow - 1) / perRow
+    } while (rows * space * ROW_SPACING > CROWD_HEIGHT)
+
+    val radius = space * 0.41
+    val depth = radius * 0.2
+    val top = (CROWD_HEIGHT - rows * space * ROW_SPACING) / 2 + space * ROW_SPACING / 2
+    // Everyone is spread evenly over the rows, so the last one isn't left nearly empty
+    var placed = 0
+    val discs = (0 until rows).joinToString("") { row ->
+        val count = (people - placed + rows - row - 1) / (rows - row)
+        placed += count
+        val stagger = if (rows == 1 || people <= rows) {
+            0.0
+        } else if (row % 2 == 0) {
+            -0.22
+        } else {
+            0.22
+        }
+        val y = top + row * space * ROW_SPACING
+        val inRow = (0 until count).joinToString("") { column ->
+            val x = (CROWD_WIDTH / 2 + (column - (count - 1) / 2.0 + stagger) * space).svg()
+            """<circle class="edge" cx="$x" cy="${(y + depth).svg()}" r="${radius.svg()}"/>""" +
+                """<circle class="top" cx="$x" cy="${y.svg()}" r="${radius.svg()}"/>"""
+        }
+        """<g style="--i: $row; --rows: $rows">$inRow</g>"""
+    }
+    return svg(CROWD_WIDTH.toInt(), CROWD_HEIGHT.toInt(), "A button for each person you pressed with", discs)
+}
+
+/** Two buttons side by side, one a little lower, both being pressed. */
+internal fun twoButtons(): String {
+    fun button(side: String, x: Int, y: Int) = """<g class="$side">""" +
+        """<circle class="gap" cx="$x" cy="${y + 4}" r="113"/>""" +
+        """<circle class="edge-pressed" cx="$x" cy="${y + 8}" r="104"/>""" +
+        """<circle class="pressed" cx="$x" cy="$y" r="104"/></g>"""
+    val halos = """<circle class="halo" cx="115" cy="120" r="132"/><circle class="halo" cx="223" cy="252" r="132"/>"""
+    return svg(338, 370, "Two buttons being pressed together", halos + button("first", 115, 120) + button("second", 223, 252))
+}

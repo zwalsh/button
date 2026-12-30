@@ -8,6 +8,8 @@ import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.PressedTogether
+import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
 import java.time.Instant
 import java.time.LocalDate
@@ -18,7 +20,11 @@ class WrappedStatsCalculatorTest {
     private val from = Instant.parse("2025-01-01T05:00:00Z")
     private val to = Instant.parse("2026-01-01T05:00:00Z")
 
-    private fun calculate(vararg hourlyPresses: HourlyPresses): Map<Int, WrappedStats> {
+    private fun calculate(
+        vararg hourlyPresses: HourlyPresses,
+        textsAnswered: List<TextsAnswered> = emptyList(),
+        pressedTogether: List<PressedTogether> = emptyList(),
+    ): Map<Int, WrappedStats> {
         val wrappedDAO: WrappedDAO = mockk {
             every { hourlyPresses(from, to) } returns hourlyPresses.toList()
             // Everyone who pressed has a busiest minute
@@ -26,9 +32,18 @@ class WrappedStatsCalculatorTest {
                 hourlyPresses.map { it.contactId }.distinct().map { BusiestMinute(it, from, 1) }
             every { textsTriggered(from, to) } returns emptyList()
             every { biggestParties(from, to) } returns emptyList()
+            every { textsAnswered(from, to) } returns textsAnswered
+            every { pressedTogether(from, to) } returns pressedTogether
         }
         return WrappedStatsCalculator(wrappedDAO).calculate(from, to)
     }
+
+    /** Contact 1's stats, having shared minutes with these people. */
+    private fun calculatePressedWith(vararg others: PressedTogether) =
+        calculate(HourlyPresses(1, monday, 12, 100), pressedTogether = others.toList()).getValue(1)
+
+    private fun together(otherContactId: Int, shared: Int, combined: Int) =
+        PressedTogether(1, otherContactId, sharedMinutes = shared, combinedMinutes = combined)
 
     /** Stats for contacts 1, 2, 3... who pressed this many times each. */
     private fun calculateForCounts(vararg counts: Int) = calculate(
@@ -122,5 +137,57 @@ class WrappedStatsCalculatorTest {
         assertThat(stats.getValue(2).busiestMinute).isEqualTo(BusiestMinuteStats(noon, 1))
         assertThat(stats.getValue(2).textsTriggered).isEqualTo(0)
         assertThat(stats.getValue(2).biggestParty).isNull()
+    }
+
+    @Test
+    fun `answered texts and the fastest answer are each contact's own`() {
+        val stats = calculate(
+            HourlyPresses(1, monday, 12, 1),
+            HourlyPresses(2, monday, 12, 1),
+            textsAnswered = listOf(TextsAnswered(1, answered = 16, fastestMillis = 15_000)),
+        )
+
+        assertThat(stats.getValue(1).textsAnswered).isEqualTo(16)
+        assertThat(stats.getValue(1).fastestAnswerMillis).isEqualTo(15_000)
+        assertThat(stats.getValue(2).textsAnswered).isEqualTo(0)
+        assertThat(stats.getValue(2).fastestAnswerMillis).isNull()
+    }
+
+    @Test
+    fun `counts everyone pressed with, however briefly`() {
+        val stats = calculatePressedWith(together(2, shared = 1, combined = 50), together(3, shared = 9, combined = 10))
+
+        assertThat(stats.peoplePressedWith).isEqualTo(2)
+    }
+
+    @Test
+    fun `someone who always pressed alone has no buddy`() {
+        val stats = calculatePressedWith()
+
+        assertThat(stats.peoplePressedWith).isEqualTo(0)
+        assertThat(stats.buddy).isNull()
+    }
+
+    @Test
+    fun `buddy is the biggest overlap, not the most shared minutes`() {
+        val stats = calculatePressedWith(together(2, shared = 5, combined = 40), together(3, shared = 4, combined = 5))
+
+        assertThat(stats.buddy).isEqualTo(BuddyStats(3, 4))
+    }
+
+    @Test
+    fun `a buddy needs at least 3 shared minutes`() {
+        assertThat(calculatePressedWith(together(2, shared = 2, combined = 2)).buddy).isNull()
+        assertThat(calculatePressedWith(together(2, shared = 2, combined = 2), together(3, shared = 3, combined = 90)).buddy)
+            .isEqualTo(BuddyStats(3, 3))
+    }
+
+    @Test
+    fun `equal overlaps go to more shared minutes, then the older contact`() {
+        val moreMinutes = calculatePressedWith(together(2, shared = 3, combined = 6), together(3, shared = 6, combined = 12))
+        val older = calculatePressedWith(together(3, shared = 3, combined = 6), together(2, shared = 3, combined = 6))
+
+        assertThat(moreMinutes.buddy).isEqualTo(BuddyStats(3, 6))
+        assertThat(older.buddy).isEqualTo(BuddyStats(2, 3))
     }
 }

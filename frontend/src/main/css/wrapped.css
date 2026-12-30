@@ -501,6 +501,96 @@ main::-webkit-scrollbar {
   white-space: nowrap;
 }
 
+/* Texts answered */
+.card-answered .answer {
+  background: #19c2b0;
+}
+
+.card-answered .big {
+  --edge: #0b7468;
+  align-self: flex-start;
+  color: white;
+}
+
+.card-answered h2:first-child {
+  margin-bottom: calc(var(--u) * 6);
+}
+
+.graphic .shadow {
+  fill: #0b7468;
+}
+
+.graphic .paper {
+  fill: white;
+}
+
+.graphic .words {
+  fill: none;
+  stroke: #c3cfcd;
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+.graphic .taps {
+  fill: none;
+  stroke: white;
+  stroke-width: 11px;
+  stroke-linecap: round;
+}
+
+.graphic .halo {
+  fill: white;
+  opacity: .14;
+}
+
+.graphic .pressed {
+  fill: var(--green);
+}
+
+.graphic .edge-pressed {
+  fill: var(--green-edge);
+}
+
+/* People pressed with */
+.card-people .answer {
+  background: #cdb8ff;
+}
+
+.card-people .big {
+  --edge: #8c6bd8;
+  align-self: flex-start;
+  color: #4a1fa0;
+}
+
+/* Buddy */
+.card-buddy .answer {
+  background: #4a1fa0;
+  color: white;
+}
+
+.card-buddy .name {
+  --edge: #22094f;
+  align-self: stretch;
+  flex: none;
+  margin-top: calc(var(--u) * 18);
+  /* Room for the edge below the letters, which would otherwise be cut off */
+  padding-bottom: .1em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.card-buddy .gap {
+  fill: #4a1fa0;
+}
+
+.card-buddy .halo {
+  opacity: .07;
+}
+
 /* Summary */
 .card-summary .face {
   justify-content: space-between;
@@ -667,6 +757,28 @@ main::-webkit-scrollbar {
 
   .guest {
     animation: appear .25s calc(.35s + var(--i) * .08s) backwards;
+  }
+
+  .card-answered .bubble {
+    animation: rise .35s .3s ease-out backwards;
+  }
+
+  .card-answered .reply,
+  .card-answered .taps {
+    animation: appear .25s .75s backwards;
+  }
+
+  /* The whole crowd arrives in about half a second, however many rows it has */
+  .card-people g {
+    animation: rise .35s calc(.25s + var(--i) / var(--rows) * .6s) ease-out backwards;
+  }
+
+  .card-buddy .first {
+    animation: rise .35s .3s ease-out backwards;
+  }
+
+  .card-buddy .second {
+    animation: rise .35s .55s ease-out backwards;
   }
 }
 

@@ -138,12 +138,14 @@ class WrappedService @Inject constructor(
         }[contact.id]
             ?: throw NotFoundException("No presses in $year for contact ${contact.id}")
 
-        val otherContactIds = stats.biggestParty?.otherContactIds.orEmpty().toSet()
-        // Looked up now, not cached with the stats, since names can change
-        val namesByContactId = contactDAO.selectContacts()
-            .filter { it.id in otherContactIds }
-            .associate { it.id to it.name.trim() }
+        return Wrapped(year, contact.name.trim(), stats, namesByContactId(stats))
+    }
 
-        return Wrapped(year, contact.name.trim(), stats, namesByContactId)
+    /** Looked up for each page, since names can change. */
+    private fun namesByContactId(stats: WrappedStats): Map<Int, String> {
+        val contactIds = stats.biggestParty?.otherContactIds.orEmpty().toSet() + setOfNotNull(stats.buddy?.contactId)
+        return contactDAO.selectContacts()
+            .filter { it.id in contactIds }
+            .associate { it.id to it.name.trim() }
     }
 }
