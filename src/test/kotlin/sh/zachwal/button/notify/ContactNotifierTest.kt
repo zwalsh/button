@@ -17,9 +17,9 @@ import sh.zachwal.button.auth.contact.ContactTokenStore
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.ContactPressCountDAO
 import sh.zachwal.button.db.dao.NotificationDAO
-import sh.zachwal.button.db.jdbi.Notification
 import sh.zachwal.button.db.jdbi.NotificationPreferences
 import sh.zachwal.button.db.jdbi.contact
+import sh.zachwal.button.db.jdbi.notification
 import sh.zachwal.button.home.TOKEN_PARAMETER
 import sh.zachwal.button.presser.PressKey
 import sh.zachwal.button.presser.Presser
@@ -34,6 +34,8 @@ import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+
+private const val NEW_NOTIFICATION_ID = 42
 
 internal class ContactNotifierTest {
 
@@ -63,12 +65,14 @@ internal class ContactNotifierTest {
 
     @BeforeEach
     fun setup() {
-        coEvery { messagingService.sendMessage(any(), any()) } returns MessageQueued(
+        coEvery { messagingService.sendMessage(any(), any(), any()) } returns MessageQueued(
             "blah",
             Instant.now()
         )
         every { contactDao.selectActiveContacts() } returns emptyList()
-        every { notificationDAO.createNotification() } returns Notification(1, Instant.now())
+        every { contactDao.countInactiveContacts() } returns 0
+        every { notificationDAO.createNotification(any(), any(), any(), any(), any(), any()) } returns
+            notification(NEW_NOTIFICATION_ID, Instant.now())
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(
             zachContact.id to 10,
             jackieContact.id to 5
@@ -77,7 +81,7 @@ internal class ContactNotifierTest {
 
     @Test
     fun `contacts are notified in order of press count`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -92,15 +96,15 @@ internal class ContactNotifierTest {
         }
         // Jackie should be notified before Zach
         coVerify(timeout = 2000, ordering = Ordering.ORDERED) {
-            messagingService.sendMessage(jackieContact, any())
-            messagingService.sendMessage(zachContact, any())
+            messagingService.sendMessage(jackieContact, any(), any())
+            messagingService.sendMessage(zachContact, any(), any())
         }
     }
 
     @Test
     fun `contacts with zero presses are notified last`() {
         val zeroPressContact = contact(id = 3, name = "Zero", phoneNumber = "+18009998888")
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -115,15 +119,15 @@ internal class ContactNotifierTest {
         }
         // zeroPressContact should be notified last
         coVerify(timeout = 2000, ordering = Ordering.ORDERED) {
-            messagingService.sendMessage(jackieContact, any())
-            messagingService.sendMessage(zachContact, any())
-            messagingService.sendMessage(zeroPressContact, any())
+            messagingService.sendMessage(jackieContact, any(), any())
+            messagingService.sendMessage(zachContact, any(), any())
+            messagingService.sendMessage(zeroPressContact, any(), any())
         }
     }
 
     @Test
     fun `sends a message for each contact`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -134,14 +138,14 @@ internal class ContactNotifierTest {
         }
 
         coVerify(timeout = 2000) {
-            messagingService.sendMessage(zachContact, any())
-            messagingService.sendMessage(jackieContact, any())
+            messagingService.sendMessage(zachContact, any(), any())
+            messagingService.sendMessage(jackieContact, any(), any())
         }
     }
 
     @Test
     fun `contact gets a message with a specific token`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -152,7 +156,7 @@ internal class ContactNotifierTest {
         }
         val message = slot<String>()
         coVerify(timeout = 2000) {
-            messagingService.sendMessage(zachContact, capture(message))
+            messagingService.sendMessage(zachContact, capture(message), any())
         }
         assertTrue(message.captured.startsWith("Someone's pressing The Button! Join in: "))
         val token = message.captured.substringAfter("$TOKEN_PARAMETER=")
@@ -161,7 +165,7 @@ internal class ContactNotifierTest {
 
     @Test
     fun `does not block while sending messages`() {
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -181,14 +185,14 @@ internal class ContactNotifierTest {
         val almostOneDayAgo = Instant.now()
             .minus(1, ChronoUnit.DAYS)
             .plus(1, ChronoUnit.MINUTES)
-        every { notificationDAO.getLatestNotification() } returns Notification(1, almostOneDayAgo)
+        every { notificationDAO.getLatestNotification() } returns notification(1, almostOneDayAgo)
 
         runBlocking {
             notifier.pressed(presser, PressKey())
         }
 
         coVerify(exactly = 0, timeout = 1000) {
-            messagingService.sendMessage(any(), any())
+            messagingService.sendMessage(any(), any(), any())
         }
     }
 
@@ -202,14 +206,14 @@ internal class ContactNotifierTest {
         }
 
         coVerify(timeout = 2000) {
-            messagingService.sendMessage(zachContact, any())
+            messagingService.sendMessage(zachContact, any(), any())
         }
     }
 
     @Test
     fun `does not notify contacts with notifications disabled`() {
         val disabledContact = contact(id = 3, name = "Opted Out", phoneNumber = "+18005550000", notificationsEnabled = false)
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -219,8 +223,8 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
-        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(disabledContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), any()) }
+        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(disabledContact, any(), any()) }
     }
 
     @Test
@@ -231,7 +235,7 @@ internal class ContactNotifierTest {
             phoneNumber = "+18005551111",
             snoozedUntil = Instant.now().plus(1, ChronoUnit.DAYS),
         )
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -241,8 +245,8 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
-        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(snoozedContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), any()) }
+        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(snoozedContact, any(), any()) }
     }
 
     @Test
@@ -253,7 +257,7 @@ internal class ContactNotifierTest {
             phoneNumber = "+18005552222",
             snoozedUntil = Instant.now().minus(1, ChronoUnit.DAYS),
         )
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -263,7 +267,7 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(expiredSnoozeContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(expiredSnoozeContact, any(), any()) }
     }
 
     @Test
@@ -279,7 +283,7 @@ internal class ContactNotifierTest {
             quietHoursEnd = nowLocal.plusHours(1),
             timezone = "UTC",
         )
-        every { notificationDAO.getLatestNotification() } returns Notification(
+        every { notificationDAO.getLatestNotification() } returns notification(
             1,
             Instant.now().minus(25, ChronoUnit.HOURS)
         )
@@ -289,8 +293,8 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
-        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(quietContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), any()) }
+        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(quietContact, any(), any()) }
     }
 
     @Test
@@ -459,13 +463,58 @@ internal class ContactNotifierTest {
     @Test
     fun `creates new notification record`() {
         val overOneDayAgo = Instant.now().minus(25, ChronoUnit.HOURS)
-        every { notificationDAO.getLatestNotification() } returns Notification(1, overOneDayAgo)
+        every { notificationDAO.getLatestNotification() } returns notification(1, overOneDayAgo)
 
         runBlocking {
             notifier.pressed(presser, PressKey())
         }
 
-        verify(timeout = 1000) { notificationDAO.createNotification() }
+        verify(timeout = 1000) { notificationDAO.createNotification(null, 0, 0, 0, 0, 0) }
+    }
+
+    @Test
+    fun `texts are linked to the new notification`() {
+        every { notificationDAO.getLatestNotification() } returns null
+        every { contactDao.selectActiveContacts() } returns listOf(zachContact)
+
+        runBlocking {
+            notifier.pressed(presser, PressKey())
+        }
+
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), NEW_NOTIFICATION_ID) }
+    }
+
+    @Test
+    fun `records who triggered the notification and why contacts were skipped`() {
+        val nowLocal = LocalTime.now(ZoneOffset.UTC)
+        fun quiet(id: Int) = contact(
+            id = id,
+            quietHoursStart = nowLocal.minusMinutes(1),
+            quietHoursEnd = nowLocal.plusHours(1),
+            timezone = "UTC",
+        )
+        fun snoozed(id: Int) = contact(id = id, snoozedUntil = Instant.now().plus(1, ChronoUnit.DAYS))
+        fun off(id: Int) = contact(id = id, notificationsEnabled = false)
+        every { notificationDAO.getLatestNotification() } returns null
+        every { contactDao.selectActiveContacts() } returns
+            listOf(zachContact, quiet(3), quiet(4), snoozed(5), snoozed(6), snoozed(7)) + (8..11).map { off(it) }
+        every { contactDao.countInactiveContacts() } returns 5
+        every { presser.contact } returns jackieContact
+
+        runBlocking {
+            notifier.pressed(presser, PressKey())
+        }
+
+        verify(timeout = 2000) {
+            notificationDAO.createNotification(
+                triggeredByContactId = jackieContact.id,
+                eligibleCount = 1,
+                quietHoursCount = 2,
+                snoozedCount = 3,
+                notificationsOffCount = 4,
+                inactiveCount = 5,
+            )
+        }
     }
 
     private fun zonedInstant(date: LocalDate, time: LocalTime, zone: String): Instant =

@@ -46,13 +46,13 @@ internal class ControlledContactMessagingServiceTest {
         coEvery { messagingService.sendMessage(any(), any()) } returns response
 
         val message = runBlocking {
-            service.sendMessage(contact, "body")
+            service.sendMessage(contact, "body", notificationId = 7)
         }
         assertThat(message).isEqualTo(response)
         verify {
             sentMessageDAO.recordSentMessage(
                 SentMessage(
-                    response.id, response.sentDate, contact.id
+                    response.id, response.sentDate, contact.id, 7
                 )
             )
         }

@@ -129,6 +129,11 @@ class AdminController @Inject constructor(
                                     }
                                 }
                                 li {
+                                    a(href = "/admin/notifications") {
+                                        +"Notifications"
+                                    }
+                                }
+                                li {
                                     a(href = "/admin/recent-presses") {
                                         +"Recent Presses"
                                     }

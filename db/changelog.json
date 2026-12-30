@@ -102,6 +102,11 @@
     },
     {
       "include": {
+        "file": "21_add_notification_details.json"
+      }
+    },
+    {
+      "include": {
         "file": "22_add_press_long_duration_index.json"
       }
     }

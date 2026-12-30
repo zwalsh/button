@@ -9,8 +9,8 @@ interface SentMessageDAO {
 
     @SqlQuery(
         """
-            insert into public.sent_message (twilio_id, sent_date, contact_id) 
-            values (:twilioId, :sentDate, :contactId)
+            insert into public.sent_message (twilio_id, sent_date, contact_id, notification_id)
+            values (:twilioId, :sentDate, :contactId, :notificationId)
             returning *;
         """
     )
