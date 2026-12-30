@@ -482,7 +482,7 @@ main::-webkit-scrollbar {
   font-size: calc(var(--u) * 24);
 }
 
-.name {
+.guest {
   position: absolute;
   top: calc(var(--u) * var(--y));
   left: calc(var(--u) * var(--x));
@@ -665,7 +665,7 @@ main::-webkit-scrollbar {
     animation: rise .3s calc(.2s + var(--i) * .07s) ease-out backwards;
   }
 
-  .name {
+  .guest {
     animation: appear .25s calc(.35s + var(--i) * .08s) backwards;
   }
 }

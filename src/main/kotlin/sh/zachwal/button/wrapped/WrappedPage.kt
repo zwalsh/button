@@ -209,7 +209,7 @@ private fun partyCard(wrapped: Wrapped): Card? {
                     p(classes = "unit") { +"at once" }
                 }
                 seats.forEachIndexed { i, (name, slot) ->
-                    span(classes = "name") {
+                    span(classes = "guest") {
                         attributes["style"] =
                             "--x: ${slot.x}; --y: ${slot.y}; --width: ${slot.maxWidth}; --i: $i"
                         +name
