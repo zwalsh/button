@@ -26,7 +26,10 @@ class ControlledContactMessagingService @Inject constructor(
 ) {
     private val logger = LoggerFactory.getLogger(ControlledContactMessagingService::class.java)
 
-    suspend fun sendMessage(contact: Contact, body: String): MessageStatus {
+    /**
+     * @param notificationId the notification this message is part of, if any
+     */
+    suspend fun sendMessage(contact: Contact, body: String, notificationId: Int? = null): MessageStatus {
         if (contact.active.not()) {
             logger.info("Contact {} is not active, not sending message", contact.id)
             return MessageFailed("Contact is not active")
@@ -43,7 +46,7 @@ class ControlledContactMessagingService @Inject constructor(
             // TODO if this errors, need to stop sending messages
             sentMessageDAO.recordSentMessage(
                 SentMessage(
-                    messageStatus.id, messageStatus.sentDate, contact.id
+                    messageStatus.id, messageStatus.sentDate, contact.id, notificationId
                 )
             )
         }
