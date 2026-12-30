@@ -20,8 +20,6 @@ import kotlinx.html.span
 import kotlinx.html.title
 import kotlinx.html.unsafe
 import sh.zachwal.button.sharedhtml.headSetup
-import java.time.format.TextStyle
-import java.util.Locale
 
 /**
  * One full-screen card. Cards with a [question] start as a button that reveals the answer.
@@ -38,6 +36,7 @@ private fun cards(wrapped: Wrapped): List<Card> = listOf(
     welcomeCard(wrapped),
     pressesCard(wrapped),
     daysCard(wrapped),
+    weekdayCard(wrapped),
     timeCard(wrapped),
     summaryCard(wrapped),
 )
@@ -114,28 +113,34 @@ private fun daysCard(wrapped: Wrapped) = Card("days", "You pressed on…") {
     }
 }
 
-private fun timeCard(wrapped: Wrapped) = Card("time", "You pressed most often on…") {
-    val day = wrapped.favoriteDay.getDisplayName(TextStyle.FULL, Locale.US)
-    h2 { +"You pressed most often on ${day}s at…" }
+private fun weekdayCard(wrapped: Wrapped) = Card("weekday", "You pressed most often on…") {
+    h2 { +"You pressed most often on…" }
+    bigText(formatWeekdays(wrapped.favoriteDay), maxSize = 80, maxWidth = 330)
+    div(classes = "middle") {
+        graphic(weekdayStacks(wrapped.daysByWeekday, wrapped.favoriteDay))
+    }
+}
+
+private fun timeCard(wrapped: Wrapped) = Card("time", "You pressed most often at…") {
+    h2 { +"You pressed most often at…" }
     div(classes = "middle") {
         div(classes = "clock") {
-            graphic(hourRing(wrapped.favoriteDayHours, wrapped.favoriteHour))
+            graphic(hourRing(wrapped.stats.daysByHour, wrapped.favoriteHour))
             div(classes = "disc") {
-                bigText(formatHour(wrapped.favoriteHour), maxSize = 52, maxWidth = 150)
+                bigText(formatHour(wrapped.favoriteHour), maxSize = 46, maxWidth = 112)
             }
         }
-        graphic(weekdayBars(wrapped.pressesByWeekday, wrapped.favoriteDay))
     }
 }
 
 private fun summaryCard(wrapped: Wrapped) = Card("summary") {
-    val day = wrapped.favoriteDay.getDisplayName(TextStyle.SHORT, Locale.US)
     h2 { +"${wrapped.name}’s ${wrapped.year}" }
     div(classes = "tiles") {
         val presses = if (wrapped.stats.count == 1) "press" else "presses"
         tile("presses", formatCount(wrapped.stats.count), "$presses · ${ordinal(wrapped.stats.rank)} overall")
         tile("days", "${wrapped.stats.uniqueDaysCount}", if (wrapped.stats.uniqueDaysCount == 1) "day" else "days")
-        tile("time", "$day ${formatHour(wrapped.favoriteHour)}", "favorite time")
+        tile("weekday", formatWeekdays(wrapped.favoriteDay), "favorite day")
+        tile("time", formatHour(wrapped.favoriteHour), "favorite time")
     }
     div(classes = "ending") {
         a(href = "/", classes = "disc press") { +"Press" }

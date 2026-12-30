@@ -259,6 +259,35 @@ main::-webkit-scrollbar {
   opacity: .35;
 }
 
+/* Favorite day of the week */
+.card-weekday .answer {
+  background: #ff9a3d;
+}
+
+.card-weekday .big {
+  --edge: #8f3d00;
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+  color: white;
+}
+
+.card-weekday .graphic text {
+  font-size: 22px;
+}
+
+.card-weekday .empty {
+  fill: var(--ink);
+  opacity: .25;
+}
+
+.stack:not(.favorite) .top {
+  fill: white;
+}
+
+.stack:not(.favorite) .edge {
+  fill: #dcc3ab;
+}
+
 /* Favorite time */
 .card-time .answer {
   background: #ffd21f;
@@ -271,10 +300,19 @@ main::-webkit-scrollbar {
   justify-content: center;
 }
 
+/* Wider than the other graphics, to fill the card */
+.clock .graphic {
+  width: calc(var(--u) * 360);
+}
+
+.clock text {
+  font-size: 14px;
+}
+
 .clock .disc {
   position: absolute;
-  width: calc(var(--u) * 178);
-  height: calc(var(--u) * 178);
+  width: calc(var(--u) * 136);
+  height: calc(var(--u) * 136);
   box-shadow: 0 calc(var(--u) * 7) 0 var(--edge);
 }
 
@@ -286,14 +324,6 @@ main::-webkit-scrollbar {
 
 .clock .favorite {
   stroke: var(--red);
-}
-
-.bar:not(.favorite) .top {
-  fill: white;
-}
-
-.bar:not(.favorite) .edge {
-  fill: #c9a100;
 }
 
 /* Summary */
@@ -335,9 +365,19 @@ main::-webkit-scrollbar {
   background: #ffe9d6;
 }
 
+.tile-weekday {
+  --tile-edge: #c9661a;
+  background: #ff9a3d;
+}
+
 .tile-time {
   --tile-edge: #c9a100;
   background: #ffd21f;
+}
+
+/* A small tile alone in the last row, after the wide presses tile, takes the whole row */
+.tile:nth-child(even):last-child {
+  grid-column: 1 / -1;
 }
 
 .ending {
@@ -414,9 +454,12 @@ main::-webkit-scrollbar {
     animation: flood .55s cubic-bezier(.2, .8, .3, 1);
   }
 
-  .card-days g,
-  .bar {
+  .card-days g {
     animation: rise .35s calc(.25s + var(--i) * .06s) ease-out backwards;
+  }
+
+  .coin {
+    animation: rise .35s calc(.25s + var(--i) * .05s) ease-out backwards;
   }
 
   .clock line {

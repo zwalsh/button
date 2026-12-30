@@ -2,7 +2,6 @@ package sh.zachwal.button.wrapped
 
 import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.HourlyPresses
-import java.time.DayOfWeek
 import java.time.Instant
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -24,7 +23,9 @@ class WrappedStatsCalculator @Inject constructor(
 
         return hourlyByContact.mapValues { (contactId, hours) ->
             val pressesByDate = sumPresses(hours) { it.date }.toSortedMap()
-            val pressesByWeekdayHour = sumPresses(hours) { it.date.dayOfWeek to it.hour }
+            // There's one row for each date and hour, so an hour's rows are the dates it was pressed on
+            val daysByHour = hours.groupingBy { it.hour }.eachCount()
+            val pressesByHour = sumPresses(hours) { it.hour }
 
             WrappedStats(
                 count = counts.getValue(contactId),
@@ -34,9 +35,8 @@ class WrappedStatsCalculator @Inject constructor(
                 uniqueDaysRank = uniqueDaysRankings.getValue(contactId).rank,
                 uniqueDaysPercentile = uniqueDaysRankings.getValue(contactId).percentile,
                 pressesByDate = pressesByDate,
-                pressesByWeekdayHour = DayOfWeek.entries.map { day ->
-                    (0..23).map { hour -> pressesByWeekdayHour[day to hour] ?: 0 }
-                },
+                daysByHour = (0..23).map { daysByHour[it] ?: 0 },
+                pressesByHour = (0..23).map { pressesByHour[it] ?: 0 },
             )
         }
     }

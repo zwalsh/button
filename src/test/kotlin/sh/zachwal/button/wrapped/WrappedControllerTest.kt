@@ -50,7 +50,9 @@ class WrappedControllerTest {
             assertThat(page).contains("3,131")
             assertThat(page).contains("2nd overall")
             assertThat(page).contains("3rd overall")
-            assertThat(page).contains("on Sundays at…")
+            assertThat(page).contains("You pressed most often on…")
+            assertThat(page).contains("Sundays")
+            assertThat(page).contains("You pressed most often at…")
             assertThat(page).contains("12PM")
         }
     }

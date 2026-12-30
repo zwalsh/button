@@ -1,5 +1,7 @@
 package sh.zachwal.button.wrapped
 
+import java.time.DayOfWeek
+import java.time.format.TextStyle
 import java.util.Locale
 
 internal fun formatCount(count: Int): String = String.format(Locale.US, "%,d", count)
@@ -9,6 +11,9 @@ internal fun formatHour(hour: Int): String {
     val hour12 = if (hour % 12 == 0) 12 else hour % 12
     return "$hour12${if (hour < 12) "AM" else "PM"}"
 }
+
+/** Such as "Sundays". */
+internal fun formatWeekdays(day: DayOfWeek): String = "${day.getDisplayName(TextStyle.FULL, Locale.US)}s"
 
 internal fun ordinal(n: Int): String {
     val suffix = when {

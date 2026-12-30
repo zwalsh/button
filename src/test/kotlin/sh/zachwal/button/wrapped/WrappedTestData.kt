@@ -2,10 +2,10 @@ package sh.zachwal.button.wrapped
 
 import java.time.LocalDate
 
-/** Seven days from Monday, with [presses] given as (day index, hour) to count. */
-fun weekdayHours(vararg presses: Pair<Pair<Int, Int>, Int>): List<List<Int>> {
-    val counts = presses.toMap()
-    return List(7) { day -> List(24) { hour -> counts[day to hour] ?: 0 } }
+/** A value for each of the 24 hours, from (hour to value) pairs. The other hours are 0. */
+fun hours(vararg byHour: Pair<Int, Int>): List<Int> {
+    val values = byHour.toMap()
+    return List(24) { values[it] ?: 0 }
 }
 
 fun wrappedStats() = WrappedStats(
@@ -16,5 +16,6 @@ fun wrappedStats() = WrappedStats(
     uniqueDaysRank = 3,
     uniqueDaysPercentile = 60,
     pressesByDate = mapOf(LocalDate.of(2023, 12, 10) to 3000, LocalDate.of(2023, 12, 13) to 131),
-    pressesByWeekdayHour = weekdayHours((6 to 12) to 3000, (2 to 16) to 131),
+    daysByHour = hours(12 to 1, 16 to 1),
+    pressesByHour = hours(12 to 3000, 16 to 131),
 )
