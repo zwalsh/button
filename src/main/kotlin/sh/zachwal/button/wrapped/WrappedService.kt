@@ -137,10 +137,13 @@ class WrappedService @Inject constructor(
         }
     }
 
+    /**
+     * Finds the Wrapped for a link. Throws [NotFoundException] if there's no such link for that year.
+     */
     fun wrapped(year: Int, id: String): Wrapped {
         val wrappedLink = wrappedDAO.wrappedLinks()
-            .find { it.wrappedId == id }
-            ?: throw NotFoundException("Could not find Wrapped with id $id")
+            .find { it.wrappedId == id && it.year == year }
+            ?: throw NotFoundException("Could not find Wrapped with id $id for $year")
 
         val contact = contactDAO.findContact(wrappedLink.contactId) ?: throw NotFoundException(
             "Could not " +

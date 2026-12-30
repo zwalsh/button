@@ -1,9 +1,11 @@
 package sh.zachwal.button.wrapped
 
+import io.ktor.server.plugins.NotFoundException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.Press
@@ -154,5 +156,10 @@ class WrappedServiceTest {
         service.wrapped(2023, "1")
 
         verify(exactly = 1) { wrappedDao.selectBetweenForContact(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a link only works for its own year`() {
+        assertThrows<NotFoundException> { service.wrapped(2022, "1") }
     }
 }
