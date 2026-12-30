@@ -19,8 +19,8 @@ class WrappedStatsCalculator @Inject constructor(
         val hourlyByContact = wrappedDAO.hourlyPresses(from, to).groupBy { it.contactId }
         val counts = hourlyByContact.mapValues { (_, hours) -> hours.sumOf { it.presses } }
         val uniqueDays = hourlyByContact.mapValues { (_, hours) -> hours.distinctBy { it.date }.size }
-        val countStandings = standings(counts)
-        val uniqueDaysStandings = standings(uniqueDays)
+        val countRankings = rankContacts(counts)
+        val uniqueDaysRankings = rankContacts(uniqueDays)
 
         return hourlyByContact.mapValues { (contactId, hours) ->
             val pressesByDate = sumPresses(hours) { it.date }.toSortedMap()
@@ -28,11 +28,11 @@ class WrappedStatsCalculator @Inject constructor(
 
             WrappedStats(
                 count = counts.getValue(contactId),
-                rank = countStandings.getValue(contactId).rank,
-                percentile = countStandings.getValue(contactId).percentile,
+                rank = countRankings.getValue(contactId).rank,
+                percentile = countRankings.getValue(contactId).percentile,
                 uniqueDaysCount = uniqueDays.getValue(contactId),
-                uniqueDaysRank = uniqueDaysStandings.getValue(contactId).rank,
-                uniqueDaysPercentile = uniqueDaysStandings.getValue(contactId).percentile,
+                uniqueDaysRank = uniqueDaysRankings.getValue(contactId).rank,
+                uniqueDaysPercentile = uniqueDaysRankings.getValue(contactId).percentile,
                 pressesByDate = pressesByDate,
                 pressesByWeekdayHour = DayOfWeek.entries.map { day ->
                     (0..23).map { hour -> pressesByWeekdayHour[day to hour] ?: 0 }
@@ -44,15 +44,24 @@ class WrappedStatsCalculator @Inject constructor(
     private fun <K> sumPresses(hours: List<HourlyPresses>, key: (HourlyPresses) -> K): Map<K, Int> =
         hours.groupingBy(key).fold(0) { total, hour -> total + hour.presses }
 
-    private data class Standing(val rank: Int, val percentile: Int)
+    private data class Ranking(val rank: Int, val percentile: Int)
 
     /**
-     * Ranks contacts from highest to lowest; ties share a rank. The percentile is the "top X%" they're
-     * in: 1 for first place, 100 for last.
+     * Ranks each contact by their total, highest first. Contacts with equal totals share a rank.
+     *
+     * @param totalByContact contact id to their total for the year, such as presses or days pressed
      */
-    private fun standings(values: Map<Int, Int>): Map<Int, Standing> = values.mapValues { (_, value) ->
-        val ahead = values.values.count { it > value }
-        val percentile = if (values.size == 1) 0.0 else 100.0 * ahead / (values.size - 1)
-        Standing(rank = ahead + 1, percentile = percentile.roundToInt().coerceAtLeast(1))
+    private fun rankContacts(totalByContact: Map<Int, Int>): Map<Int, Ranking> {
+        val otherContacts = totalByContact.size - 1
+        return totalByContact.mapValues { (_, total) ->
+            val contactsAhead = totalByContact.values.count { it > total }
+            Ranking(rank = contactsAhead + 1, percentile = topPercent(contactsAhead, otherContacts))
+        }
+    }
+
+    /** The X in "top X%": 1 for first place, 100 for last. */
+    private fun topPercent(contactsAhead: Int, otherContacts: Int): Int {
+        if (contactsAhead == 0) return 1
+        return (100.0 * contactsAhead / otherContacts).roundToInt().coerceAtLeast(1)
     }
 }

@@ -1,71 +1,86 @@
 package sh.zachwal.button.wrapped
 
 import com.google.common.truth.Truth.assertThat
-import org.jdbi.v3.core.Jdbi
-import org.junit.jupiter.api.BeforeEach
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.extension.ExtendWith
-import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
-import sh.zachwal.button.db.extension.DatabaseExtension
+import sh.zachwal.button.db.jdbi.HourlyPresses
 import java.time.Instant
 import java.time.LocalDate
 
-@ExtendWith(DatabaseExtension::class)
-class WrappedStatsCalculatorTest(private val jdbi: Jdbi) {
+class WrappedStatsCalculatorTest {
 
+    private val monday = LocalDate.of(2025, 6, 2)
     private val from = Instant.parse("2025-01-01T05:00:00Z")
     private val to = Instant.parse("2026-01-01T05:00:00Z")
-    private val noon = Instant.parse("2025-06-02T16:00:00Z") // a Monday
 
-    private lateinit var calculator: WrappedStatsCalculator
-    private var ann = 0
-    private var bob = 0
-    private var cat = 0
-
-    @BeforeEach
-    fun setUp() {
-        calculator = WrappedStatsCalculator(jdbi.onDemand(WrappedDAO::class.java))
-        val contactDAO = jdbi.onDemand(ContactDAO::class.java)
-        ann = contactDAO.createContact("Ann", "+15550001").id
-        bob = contactDAO.createContact("Bob", "+15550002").id
-        cat = contactDAO.createContact("Cat", "+15550003").id
+    private fun calculate(vararg hourlyPresses: HourlyPresses): Map<Int, WrappedStats> {
+        val wrappedDAO: WrappedDAO = mockk { every { hourlyPresses(from, to) } returns hourlyPresses.toList() }
+        return WrappedStatsCalculator(wrappedDAO).calculate(from, to)
     }
 
-    private fun press(contactId: Int?, vararg times: Instant) = jdbi.useHandle<Exception> { handle ->
-        times.forEach {
-            handle.execute("insert into press (time, remote, contact_id) values (?, '', ?)", it, contactId)
-        }
-    }
-
-    private fun stats() = calculator.calculate(from, to)
+    /** Stats for contacts 1, 2, 3... who pressed this many times each. */
+    private fun calculateForCounts(vararg counts: Int) = calculate(
+        *counts.mapIndexed { i, count -> HourlyPresses(i + 1, monday, 12, count) }.toTypedArray()
+    )
 
     @Test
-    fun `percentiles only compare people who pressed that year`() {
-        press(ann, noon, noon.plusSeconds(1))
-        press(bob, noon)
-        press(null, noon)
-        // Cat never pressed
+    fun `ranks go from the most presses to the fewest, and ties share one`() {
+        val stats = calculateForCounts(10, 40, 10, 5)
 
-        val stats = stats()
-
-        assertThat(stats.keys).containsExactly(ann, bob)
-        assertThat(stats.getValue(ann).percentile).isEqualTo(1)
-        assertThat(stats.getValue(bob).percentile).isEqualTo(100)
-        assertThat(stats.getValue(bob).rank).isEqualTo(2)
+        assertThat(stats.mapValues { it.value.rank }).containsExactly(1, 2, 2, 1, 3, 2, 4, 4)
     }
 
     @Test
-    fun `days and hours are Eastern, and the year includes its first instant but not its last`() {
-        press(ann, from, to.minusMillis(1), from.minusMillis(1), to)
+    fun `percentiles go from 1 for first place to 100 for last`() {
+        val stats = calculateForCounts(50, 40, 30, 20, 10)
 
-        val stats = stats().getValue(ann)
+        assertThat(stats.values.map { it.percentile }).containsExactly(1, 25, 50, 75, 100).inOrder()
+    }
 
-        assertThat(stats.pressesByDate)
-            .containsExactly(LocalDate.of(2025, 1, 1), 1, LocalDate.of(2025, 12, 31), 1)
-        // Both are Wednesdays
-        assertThat(stats.pressesByWeekdayHour[2][0]).isEqualTo(1)
-        assertThat(stats.pressesByWeekdayHour[2][23]).isEqualTo(1)
-        assertThat(stats.pressesByWeekdayHour.flatten().sum()).isEqualTo(2)
+    @Test
+    fun `someone who is the only presser is first`() {
+        val stats = calculateForCounts(1).getValue(1)
+
+        assertThat(stats.rank).isEqualTo(1)
+        assertThat(stats.percentile).isEqualTo(1)
+    }
+
+    @Test
+    fun `days are ranked separately from presses`() {
+        val stats = calculate(
+            HourlyPresses(1, monday, 12, 100),
+            HourlyPresses(2, monday, 12, 1),
+            HourlyPresses(2, monday.plusDays(1), 12, 1),
+        )
+
+        assertThat(stats.getValue(1).rank).isEqualTo(1)
+        assertThat(stats.getValue(1).uniqueDaysRank).isEqualTo(2)
+        assertThat(stats.getValue(1).uniqueDaysPercentile).isEqualTo(100)
+        assertThat(stats.getValue(2).rank).isEqualTo(2)
+        assertThat(stats.getValue(2).uniqueDaysRank).isEqualTo(1)
+        assertThat(stats.getValue(2).uniqueDaysPercentile).isEqualTo(1)
+    }
+
+    @Test
+    fun `adds up hours into dates and weekdays`() {
+        val nextMonday = monday.plusDays(7)
+        val sunday = monday.plusDays(6)
+
+        val stats = calculate(
+            HourlyPresses(1, monday, 0, 1),
+            HourlyPresses(1, monday, 23, 2),
+            HourlyPresses(1, sunday, 23, 4),
+            HourlyPresses(1, nextMonday, 23, 8),
+        ).getValue(1)
+
+        assertThat(stats.count).isEqualTo(15)
+        assertThat(stats.uniqueDaysCount).isEqualTo(3)
+        assertThat(stats.pressesByDate).containsExactly(monday, 3, sunday, 4, nextMonday, 8)
+        assertThat(stats.pressesByWeekdayHour[0][0]).isEqualTo(1)
+        assertThat(stats.pressesByWeekdayHour[0][23]).isEqualTo(10)
+        assertThat(stats.pressesByWeekdayHour[6][23]).isEqualTo(4)
+        assertThat(stats.pressesByWeekdayHour.flatten().sum()).isEqualTo(15)
     }
 }
