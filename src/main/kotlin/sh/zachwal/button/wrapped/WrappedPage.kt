@@ -110,6 +110,7 @@ private fun daysCard(wrapped: Wrapped) = Card("days", "You pressed on…") {
     h2 { +if (wrapped.stats.uniqueDaysCount == 1) "day." else "different days." }
     div(classes = "middle") {
         graphic(yearGrid(wrapped.year, wrapped.stats.pressesByDate.keys))
+        span(classes = "pill") { +"${ordinal(wrapped.stats.uniqueDaysRank)} overall" }
     }
 }
 

@@ -49,6 +49,7 @@ class WrappedControllerTest {
             assertThat(page).doesNotContain("<b>Al</b>")
             assertThat(page).contains("3,131")
             assertThat(page).contains("2nd overall")
+            assertThat(page).contains("3rd overall")
             assertThat(page).contains("on Sundays at…")
             assertThat(page).contains("12PM")
         }
