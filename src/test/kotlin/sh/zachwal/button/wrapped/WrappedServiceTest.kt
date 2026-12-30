@@ -42,6 +42,20 @@ class WrappedServiceTest(private val jdbi: Jdbi) {
     }
 
     @Test
+    fun `leaves out spaces around names`() {
+        link(2023)
+        val party = BiggestPartyStats(Instant.EPOCH, listOf(7))
+        every { calculator.calculate(any(), any()) } returns mapOf(contact.id to stats.copy(biggestParty = party))
+        every { contactDao.findContact(any()) } returns contact.copy(name = "Zach ")
+        every { contactDao.selectContacts() } returns listOf(contact(id = 7, name = " Otis ", phoneNumber = "+18000000007"))
+
+        val wrapped = service().wrapped(2023, "id")
+
+        assertThat(wrapped.name).isEqualTo("Zach")
+        assertThat(wrapped.namesByContactId).containsExactly(7, "Otis")
+    }
+
+    @Test
     fun `only calculates a year once while it's cached`() {
         link(2023)
         val service = service()

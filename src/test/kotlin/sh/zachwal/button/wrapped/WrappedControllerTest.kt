@@ -78,4 +78,20 @@ class WrappedControllerTest {
             assertThat(page).contains(">3 different days<")
         }
     }
+
+    @Test
+    fun `the top percent is only shown for the top half`() {
+        val stats = wrappedStats()
+        every { service.wrapped(2023, "half") } returns Wrapped(2023, "Al", stats.copy(percentile = 50))
+        every { service.wrapped(2023, "rest") } returns Wrapped(2023, "Bo", stats.copy(percentile = 51))
+
+        withContactTestApp {
+            routing { with(controller) { wrappedRoute() } }
+
+            assertThat(client.get("/wrapped/2023/half").bodyAsText()).contains("top 50%")
+            val rest = client.get("/wrapped/2023/rest").bodyAsText()
+            assertThat(rest).doesNotContain("top 51%")
+            assertThat(rest).contains("2nd overall")
+        }
+    }
 }

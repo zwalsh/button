@@ -8,7 +8,7 @@ import kotlin.math.hypot
 
 class WrappedPartyLayoutTest {
 
-    private val pillHeight = 36
+    private val pillHeight = 34
 
     private fun NameSlot.overlaps(other: NameSlot) =
         abs(x - other.x) * 2 < maxWidth + other.maxWidth && abs(y - other.y) < pillHeight
@@ -37,8 +37,9 @@ class WrappedPartyLayoutTest {
                 val what = "$names names, $slot"
                 assertWithMessage(what).that(slots.drop(i + 1).none { slot.overlaps(it) }).isTrue()
                 assertWithMessage(what).that(slot.touchesDisc()).isFalse()
-                assertWithMessage(what).that(slot.x * 2 - slot.maxWidth).isAtLeast(0)
-                assertWithMessage(what).that(slot.x * 2 + slot.maxWidth).isAtMost(PARTY_WIDTH * 2)
+                // The card has 26 more on each side, and the progress dots are in the last 13
+                assertWithMessage(what).that(slot.x - slot.maxWidth / 2).isAtLeast(-10)
+                assertWithMessage(what).that(slot.x + slot.maxWidth / 2).isAtMost(PARTY_WIDTH + 10)
                 assertWithMessage(what).that(slot.y - pillHeight / 2).isAtLeast(0)
                 assertWithMessage(what).that(slot.y + pillHeight / 2).isAtMost(PARTY_HEIGHT)
             }
@@ -51,13 +52,32 @@ class WrappedPartyLayoutTest {
     }
 
     @Test
-    fun `the shortest names of a huge party go beside the disc, and extras are left out`() {
-        val names = listOf("Al") + List(13) { "Long name $it" } + "Left out"
+    fun `the shortest names go beside the disc, and the rest keep their order`() {
+        val names = listOf("Bartholomew", "Al", "Clementine", "Persephone", "Bo", "Montgomery")
 
         val seats = seatNames(names)
 
+        val (beside, others) = seats.partition { (_, slot) -> abs(slot.y - PARTY_CENTER_Y) < 10 }
+        assertThat(beside.map { it.first }).containsExactly("Al", "Bo").inOrder()
+        assertThat(others.map { it.first })
+            .containsExactly("Bartholomew", "Clementine", "Persephone", "Montgomery").inOrder()
+    }
+
+    @Test
+    fun `everyone gets one seat, even with the same name`() {
+        val names = listOf("Al", "Al", "Al", "Bo", "Bo", "Bo", "Bo")
+
+        val seats = seatNames(names)
+
+        assertThat(seats.map { it.first }).containsExactlyElementsIn(names)
+        assertThat(seats.map { it.second }.toSet()).hasSize(names.size)
+    }
+
+    @Test
+    fun `names that don't fit in a huge party are left out`() {
+        val seats = seatNames(List(MOST_NAMES) { "Name $it" } + "Left out")
+
         assertThat(seats).hasSize(MOST_NAMES)
-        assertThat(seats.last().first).isEqualTo("Al")
         assertThat(seats.map { it.first }).doesNotContain("Left out")
     }
 }

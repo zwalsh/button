@@ -94,6 +94,9 @@ private fun welcomeCard(wrapped: Wrapped) = Card("welcome") {
     }
 }
 
+/** "Top 90%" isn't something to celebrate. */
+private const val MOST_PERCENT_SHOWN = 50
+
 private fun pressesCard(wrapped: Wrapped) = Card("presses", "You pressed the Button…") {
     h2 { +"You pressed the Button…" }
     div(classes = "middle") {
@@ -103,7 +106,9 @@ private fun pressesCard(wrapped: Wrapped) = Card("presses", "You pressed the But
         p(classes = "unit") { +if (wrapped.stats.count == 1) "time" else "times" }
         div(classes = "pills") {
             span(classes = "pill") { +"${ordinal(wrapped.stats.rank)} overall" }
-            span(classes = "pill") { +"top ${wrapped.stats.percentile}%" }
+            if (wrapped.stats.percentile <= MOST_PERCENT_SHOWN) {
+                span(classes = "pill") { +"top ${wrapped.stats.percentile}%" }
+            }
         }
     }
 }
@@ -205,7 +210,7 @@ private fun partyCard(wrapped: Wrapped): Card? {
             div(classes = "guests") {
                 graphic(partyLines(seats.map { (_, slot) -> slot }))
                 div(classes = "disc") {
-                    bigText("${party.otherContactIds.size + 1}", maxSize = 92, maxWidth = 150)
+                    bigText("${party.otherContactIds.size + 1}", maxSize = 74, maxWidth = 118)
                     p(classes = "unit") { +"at once" }
                 }
                 seats.forEachIndexed { i, (name, slot) ->

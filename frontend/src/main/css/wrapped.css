@@ -467,19 +467,19 @@ main::-webkit-scrollbar {
 .guests .disc {
   --edge: var(--green-edge);
   position: absolute;
-  top: calc(var(--u) * 154);
-  left: calc(var(--u) * 79);
+  top: calc(var(--u) * 174);
+  left: calc(var(--u) * 99);
   flex-direction: column;
-  width: calc(var(--u) * 180);
-  height: calc(var(--u) * 180);
+  width: calc(var(--u) * 140);
+  height: calc(var(--u) * 140);
   background: var(--green);
   box-shadow: 0 calc(var(--u) * 9) 0 var(--edge), 0 calc(var(--u) * 16) calc(var(--u) * 18) rgba(0, 0, 0, .2);
 }
 
 .guests .unit {
-  padding-top: calc(var(--u) * 8);
+  padding-top: calc(var(--u) * 6);
   color: var(--ink);
-  font-size: calc(var(--u) * 24);
+  font-size: calc(var(--u) * 19);
 }
 
 .guest {
@@ -491,11 +491,11 @@ main::-webkit-scrollbar {
   width: max-content;
   max-width: calc(var(--u) * var(--width));
   overflow: hidden;
-  padding: calc(var(--u) * 7) calc(var(--u) * 13);
+  padding: calc(var(--u) * 7) calc(var(--u) * 11);
   border-radius: 999px;
   background: white;
   box-shadow: 0 calc(var(--u) * 3) 0 rgba(0, 0, 0, .18);
-  font-size: calc(var(--u) * 17);
+  font-size: calc(var(--u) * 15);
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -108,7 +108,7 @@ class WrappedService @Inject constructor(
             links.forEach { l ->
                 val contact = contactDAO.findContact(l.contactId)!!
                 val linkForContact = "$link/wrapped/$year/${l.wrappedId}"
-                val message = "What a year, ${contact.name}!" +
+                val message = "What a year, ${contact.name.trim()}!" +
                     " Check out your Button Wrapped, $year: $linkForContact"
                 logger.info("Sending message to {}: {}", contact.id, message)
                 controlledContactMessagingService.sendMessage(
@@ -142,8 +142,8 @@ class WrappedService @Inject constructor(
         // Looked up now, not cached with the stats, since names can change
         val namesByContactId = contactDAO.selectContacts()
             .filter { it.id in otherContactIds }
-            .associate { it.id to it.name }
+            .associate { it.id to it.name.trim() }
 
-        return Wrapped(year, contact.name, stats, namesByContactId)
+        return Wrapped(year, contact.name.trim(), stats, namesByContactId)
     }
 }
