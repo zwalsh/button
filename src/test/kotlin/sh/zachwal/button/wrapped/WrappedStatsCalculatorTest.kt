@@ -134,6 +134,9 @@ class WrappedStatsCalculatorTest {
             every { biggestParties(from, to) } returns listOf(BiggestParty(1, noon, listOf(2, 3)))
             every { textsAnswered(from, to) } returns emptyList()
             every { pressedTogether(from, to) } returns emptyList()
+            every { longestSessions(from, to) } returns
+                listOf(LongestSession(1, noon, 0), LongestSession(2, noon, 0))
+            every { totalPresses(from, to) } returns 10
         }
 
         val stats = WrappedStatsCalculator(wrappedDAO).calculate(from, to)
