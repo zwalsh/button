@@ -76,7 +76,7 @@ class ContactNotifier @Inject constructor(
             )
             val audience = audience()
             val contacts = audience.toNotify
-            notificationDAO.createNotification(
+            val notification = notificationDAO.createNotification(
                 triggeredByContactId = presser.contact?.id,
                 eligibleCount = contacts.size,
                 quietHoursCount = audience.quietHoursCount,
@@ -91,7 +91,8 @@ class ContactNotifier @Inject constructor(
                 val linkForContact = linkForContact(c)
                 controlledContactMessagingService.sendMessage(
                     contact = c,
-                    body = "Someone's pressing The Button! Join in: $linkForContact"
+                    body = "Someone's pressing The Button! Join in: $linkForContact",
+                    notificationId = notification.id,
                 )
             }
         }

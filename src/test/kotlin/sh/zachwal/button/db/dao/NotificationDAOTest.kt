@@ -9,7 +9,6 @@ import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.Notification
 import sh.zachwal.button.db.jdbi.SentMessage
 import java.time.Duration
-import java.time.temporal.ChronoUnit
 
 @ExtendWith(DatabaseExtension::class)
 class NotificationDAOTest(private val jdbi: Jdbi) {
@@ -88,14 +87,10 @@ class NotificationDAOTest(private val jdbi: Jdbi) {
         val contact = contactDAO.createContact("Jenna", "+15550001")
         val older = create(daysAgo = 2)
         val newer = create()
-        listOf(
-            // Twilio's dates are cut off to the second
-            newer.sentDate.truncatedTo(ChronoUnit.SECONDS),
-            newer.sentDate.plusSeconds(5),
-            // Unrelated, such as a Wrapped text
-            older.sentDate.plus(Duration.ofHours(3)),
-            older.sentDate.plusSeconds(300),
-        ).forEachIndexed { i, date -> sentMessageDAO.recordSentMessage(SentMessage("SM$i", date, contact.id)) }
+        // The null is an unrelated text, such as a Wrapped link
+        listOf(newer.id, newer.id, older.id, null).forEachIndexed { i, notificationId ->
+            sentMessageDAO.recordSentMessage(SentMessage("SM$i", newer.sentDate, contact.id, notificationId))
+        }
 
         val counts = dao.recentNotifications(10).associate { it.notification.id to it.sentCount }
         assertThat(counts).containsExactly(newer.id, 2, older.id, 1)

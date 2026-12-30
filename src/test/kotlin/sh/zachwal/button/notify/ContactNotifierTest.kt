@@ -35,6 +35,8 @@ import java.time.temporal.ChronoUnit
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+private const val NEW_NOTIFICATION_ID = 42
+
 internal class ContactNotifierTest {
 
     private val contactDao: ContactDAO = mockk()
@@ -63,13 +65,14 @@ internal class ContactNotifierTest {
 
     @BeforeEach
     fun setup() {
-        coEvery { messagingService.sendMessage(any(), any()) } returns MessageQueued(
+        coEvery { messagingService.sendMessage(any(), any(), any()) } returns MessageQueued(
             "blah",
             Instant.now()
         )
         every { contactDao.selectActiveContacts() } returns emptyList()
         every { contactDao.countInactiveContacts() } returns 0
-        every { notificationDAO.createNotification(any(), any(), any(), any(), any(), any()) } returns notification(1, Instant.now())
+        every { notificationDAO.createNotification(any(), any(), any(), any(), any(), any()) } returns
+            notification(NEW_NOTIFICATION_ID, Instant.now())
         every { contactPressCountDAO.aggregateCountsByContact(any(), any()) } returns mapOf(
             zachContact.id to 10,
             jackieContact.id to 5
@@ -93,8 +96,8 @@ internal class ContactNotifierTest {
         }
         // Jackie should be notified before Zach
         coVerify(timeout = 2000, ordering = Ordering.ORDERED) {
-            messagingService.sendMessage(jackieContact, any())
-            messagingService.sendMessage(zachContact, any())
+            messagingService.sendMessage(jackieContact, any(), any())
+            messagingService.sendMessage(zachContact, any(), any())
         }
     }
 
@@ -116,9 +119,9 @@ internal class ContactNotifierTest {
         }
         // zeroPressContact should be notified last
         coVerify(timeout = 2000, ordering = Ordering.ORDERED) {
-            messagingService.sendMessage(jackieContact, any())
-            messagingService.sendMessage(zachContact, any())
-            messagingService.sendMessage(zeroPressContact, any())
+            messagingService.sendMessage(jackieContact, any(), any())
+            messagingService.sendMessage(zachContact, any(), any())
+            messagingService.sendMessage(zeroPressContact, any(), any())
         }
     }
 
@@ -135,8 +138,8 @@ internal class ContactNotifierTest {
         }
 
         coVerify(timeout = 2000) {
-            messagingService.sendMessage(zachContact, any())
-            messagingService.sendMessage(jackieContact, any())
+            messagingService.sendMessage(zachContact, any(), any())
+            messagingService.sendMessage(jackieContact, any(), any())
         }
     }
 
@@ -153,7 +156,7 @@ internal class ContactNotifierTest {
         }
         val message = slot<String>()
         coVerify(timeout = 2000) {
-            messagingService.sendMessage(zachContact, capture(message))
+            messagingService.sendMessage(zachContact, capture(message), any())
         }
         assertTrue(message.captured.startsWith("Someone's pressing The Button! Join in: "))
         val token = message.captured.substringAfter("$TOKEN_PARAMETER=")
@@ -189,7 +192,7 @@ internal class ContactNotifierTest {
         }
 
         coVerify(exactly = 0, timeout = 1000) {
-            messagingService.sendMessage(any(), any())
+            messagingService.sendMessage(any(), any(), any())
         }
     }
 
@@ -203,7 +206,7 @@ internal class ContactNotifierTest {
         }
 
         coVerify(timeout = 2000) {
-            messagingService.sendMessage(zachContact, any())
+            messagingService.sendMessage(zachContact, any(), any())
         }
     }
 
@@ -220,8 +223,8 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
-        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(disabledContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), any()) }
+        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(disabledContact, any(), any()) }
     }
 
     @Test
@@ -242,8 +245,8 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
-        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(snoozedContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), any()) }
+        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(snoozedContact, any(), any()) }
     }
 
     @Test
@@ -264,7 +267,7 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(expiredSnoozeContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(expiredSnoozeContact, any(), any()) }
     }
 
     @Test
@@ -290,8 +293,8 @@ internal class ContactNotifierTest {
             notifier.pressed(presser, PressKey())
         }
 
-        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any()) }
-        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(quietContact, any()) }
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), any()) }
+        coVerify(exactly = 0, timeout = 1000) { messagingService.sendMessage(quietContact, any(), any()) }
     }
 
     @Test
@@ -467,6 +470,18 @@ internal class ContactNotifierTest {
         }
 
         verify(timeout = 1000) { notificationDAO.createNotification(null, 0, 0, 0, 0, 0) }
+    }
+
+    @Test
+    fun `texts are linked to the new notification`() {
+        every { notificationDAO.getLatestNotification() } returns null
+        every { contactDao.selectActiveContacts() } returns listOf(zachContact)
+
+        runBlocking {
+            notifier.pressed(presser, PressKey())
+        }
+
+        coVerify(timeout = 2000) { messagingService.sendMessage(zachContact, any(), NEW_NOTIFICATION_ID) }
     }
 
     @Test

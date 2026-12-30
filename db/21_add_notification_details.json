@@ -69,6 +69,50 @@
               "comment": "The press that triggers a notification is stored within a second of it, so the closest press is the trigger.",
               "sql": "UPDATE notification n SET triggered_by_contact_id = (SELECT p.contact_id FROM press p WHERE p.time BETWEEN n.sent_date - interval '5 seconds' AND n.sent_date + interval '5 seconds' ORDER BY abs(extract(epoch FROM p.time - n.sent_date)) LIMIT 1)"
             }
+          },
+          {
+            "addColumn": {
+              "tableName": "sent_message",
+              "columns": [
+                {
+                  "column": {
+                    "name": "notification_id",
+                    "type": "int",
+                    "remarks": "The notification this text was sent for. NULL for other texts, such as Wrapped links."
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "addForeignKeyConstraint": {
+              "baseTableName": "sent_message",
+              "baseColumnNames": "notification_id",
+              "referencedTableName": "notification",
+              "referencedColumnNames": "id",
+              "constraintName": "sent_message_notification_id_fk",
+              "onDelete": "SET NULL"
+            }
+          },
+          {
+            "createIndex": {
+              "columns": [
+                {
+                  "column": {
+                    "name": "notification_id"
+                  }
+                }
+              ],
+              "indexName": "idx_sent_message_notification_id",
+              "schemaName": "public",
+              "tableName": "sent_message"
+            }
+          },
+          {
+            "sql": {
+              "comment": "Match existing texts to the notification sent up to 10 minutes before them. Notifications are at least a day apart, so at most one matches. Twilio's timestamps are only precise to the second, so start from the beginning of the notification's second.",
+              "sql": "UPDATE sent_message s SET notification_id = n.id FROM notification n WHERE s.sent_date >= date_trunc('second', n.sent_date) AND s.sent_date < n.sent_date + interval '10 minutes'"
+            }
           }
         ]
       }

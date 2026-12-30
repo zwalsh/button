@@ -40,19 +40,11 @@ interface NotificationDAO {
     /**
      * Gets the most recent notifications, newest first. Each one comes with the name of the contact who
      * triggered it and the number of texts sent for it.
-     *
-     * We don't store which notification a text was for, so this counts the texts sent within 10 minutes
-     * of the notification. The count starts from the beginning of the notification's second, because
-     * Twilio's timestamps are only precise to the second.
      */
     @SqlQuery(
         """
             select n.*, c.name as triggered_by_name,
-                (
-                    select count(*) from public.sent_message s
-                    where s.sent_date >= date_trunc('second', n.sent_date)
-                        and s.sent_date < n.sent_date + interval '10 minutes'
-                ) as sent_count
+                (select count(*) from public.sent_message s where s.notification_id = n.id) as sent_count
             from public.notification n
                 left join public.contact c on c.id = n.triggered_by_contact_id
             order by n.sent_date desc
