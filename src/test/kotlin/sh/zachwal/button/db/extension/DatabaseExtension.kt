@@ -17,6 +17,7 @@ import org.junit.jupiter.api.extension.ExtensionContext.Namespace
 import org.junit.jupiter.api.extension.ParameterContext
 import org.junit.jupiter.api.extension.ParameterResolver
 import org.slf4j.LoggerFactory
+import java.time.LocalDate
 import kotlin.io.path.Path
 
 private val postgresContainerNamespace = Namespace.create("postgres")
@@ -105,6 +106,7 @@ class DatabaseExtension : ParameterResolver, BeforeEachCallback, AfterEachCallba
             .installPlugin(PostgresPlugin())
             .installPlugin(KotlinSqlObjectPlugin())
             .installPlugin(Jackson2Plugin())
+            .registerArrayType(LocalDate::class.java, "date")
         jdbi.getConfig(Jackson2Config::class.java)
         return jdbi
     }

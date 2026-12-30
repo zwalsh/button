@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.jdbi.v3.core.Jdbi
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.BiggestParty
@@ -13,6 +14,13 @@ import sh.zachwal.button.db.jdbi.LongestSession
 import sh.zachwal.button.db.jdbi.PressedTogether
 import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
+import sh.zachwal.button.db.jdbi.WrappedStatsRow
+import sh.zachwal.button.wrapped.BiggestPartyStats
+import sh.zachwal.button.wrapped.BuddyStats
+import sh.zachwal.button.wrapped.BusiestMinuteStats
+import sh.zachwal.button.wrapped.EveryoneStats
+import sh.zachwal.button.wrapped.LongestSessionStats
+import sh.zachwal.button.wrapped.WrappedStats
 import java.time.Instant
 import java.time.LocalDate
 
@@ -365,5 +373,97 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         press(null, "2026-01-01T04:59:59.999Z", "2026-01-01T05:00:00Z")
 
         assertThat(wrappedDAO.totalPresses(startOf2025, startOf2026)).isEqualTo(2)
+    }
+
+    /** Every value is different, so a swapped or forgotten column shows up. */
+    private fun statsRow(contactId: Int, year: Int = 2025) = WrappedStatsRow.of(
+        year,
+        contactId,
+        WrappedStats(
+            count = 101,
+            rank = 102,
+            percentile = 3,
+            uniqueDaysCount = 104,
+            uniqueDaysRank = 105,
+            uniqueDaysPercentile = 6,
+            pressesByDate = mapOf(june2 to 107, LocalDate.of(2025, 1, 1) to 108, LocalDate.of(2025, 12, 31) to 109),
+            daysByHour = List(24) { 200 + it },
+            pressesByHour = List(24) { 300 + it },
+            busiestMinute = BusiestMinuteStats(Instant.parse("2025-03-04T05:06:07.123456Z"), 110),
+            textsTriggered = 111,
+            biggestParty = BiggestPartyStats(Instant.parse("2025-07-08T09:10:00Z"), listOf(112, 113)),
+            textsAnswered = 114,
+            fastestAnswerMillis = 5_000_000_115,
+            peoplePressedWith = 116,
+            buddy = BuddyStats(contactId = 117, sharedMinutes = 118),
+            longestStreak = 119,
+            longestSession = LongestSessionStats(Instant.parse("2025-11-12T13:14:15.654321Z"), 5_000_000_120),
+            everyone = EveryoneStats(presses = 121),
+        )
+    )
+
+    private fun withoutOptionalStats(row: WrappedStatsRow) = WrappedStatsRow.of(
+        row.year,
+        row.contactId,
+        row.toStats().copy(
+            pressesByDate = emptyMap(),
+            biggestParty = null,
+            fastestAnswerMillis = null,
+            buddy = null,
+        )
+    )
+
+    @Test
+    fun `stored stats read back as they were`() {
+        val row = statsRow(ann)
+
+        wrappedDAO.storeStats(listOf(row))
+
+        assertThat(wrappedDAO.storedStats(2025)).containsExactly(row)
+        assertThat(wrappedDAO.storedStats(2025).single().toStats()).isEqualTo(row.toStats())
+    }
+
+    @Test
+    fun `stored stats keep missing values and empty lists`() {
+        val row = withoutOptionalStats(statsRow(ann))
+
+        wrappedDAO.storeStats(listOf(row, statsRow(bob)))
+
+        assertThat(wrappedDAO.storedStats(2025)).containsExactly(row, statsRow(bob))
+        val stats = row.toStats()
+        assertThat(stats.pressesByDate).isEmpty()
+        assertThat(stats.biggestParty).isNull()
+        assertThat(stats.fastestAnswerMillis).isNull()
+        assertThat(stats.buddy).isNull()
+    }
+
+    @Test
+    fun `stored stats are kept apart by year`() {
+        wrappedDAO.storeStats(listOf(statsRow(ann, 2024)))
+        wrappedDAO.storeStats(listOf(statsRow(ann, 2025), statsRow(bob, 2025)))
+
+        assertThat(wrappedDAO.storedStats(2024)).containsExactly(statsRow(ann, 2024))
+        assertThat(wrappedDAO.storedStats(2025)).containsExactly(statsRow(ann), statsRow(bob))
+        assertThat(wrappedDAO.storedStats(2023)).isEmpty()
+    }
+
+    @Test
+    fun `storing stats again keeps what's there`() {
+        wrappedDAO.storeStats(listOf(statsRow(ann)))
+
+        wrappedDAO.storeStats(listOf(statsRow(ann).copy(pressCount = 999), statsRow(bob)))
+
+        assertThat(wrappedDAO.storedStats(2025)).containsExactly(statsRow(ann), statsRow(bob))
+    }
+
+    @Test
+    fun `if one row can't be stored, none are`() {
+        val noSuchContact = statsRow(cat + 1000)
+
+        assertThrows<Exception> {
+            wrappedDAO.storeStats(listOf(statsRow(ann), statsRow(bob), noSuchContact))
+        }
+
+        assertThat(wrappedDAO.storedStats(2025)).isEmpty()
     }
 }

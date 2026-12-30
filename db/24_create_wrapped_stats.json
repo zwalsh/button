@@ -1,0 +1,339 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "24_drop_wrapped_stats",
+        "author": "zach",
+        "comment": "testbutton ran an older design of this table, which kept the numbers as JSON",
+        "preConditions": [
+          {
+            "onFail": "MARK_RAN"
+          },
+          {
+            "tableExists": {
+              "tableName": "wrapped_stats"
+            }
+          }
+        ],
+        "changes": [
+          {
+            "dropTable": {
+              "tableName": "wrapped_stats"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "changeSet": {
+        "id": "24_create_wrapped_stats",
+        "author": "zach",
+        "changes": [
+          {
+            "createTable": {
+              "tableName": "wrapped_stats",
+              "remarks": "Each contact's Wrapped numbers for a year that has ended. To have a year calculated again, delete all of its rows (not just one contact's) and wait an hour for caches to expire.",
+              "columns": [
+                {
+                  "column": {
+                    "name": "year",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "contact_id",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "press_count",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "press_rank",
+                    "type": "int",
+                    "remarks": "By press_count, 1 is the most",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "press_percentile",
+                    "type": "int",
+                    "remarks": "1-100: in the top X percent by press_count",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "unique_days_count",
+                    "type": "int",
+                    "remarks": "Eastern dates with a press",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "unique_days_rank",
+                    "type": "int",
+                    "remarks": "By unique_days_count, 1 is the most",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "unique_days_percentile",
+                    "type": "int",
+                    "remarks": "1-100: in the top X percent by unique_days_count",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "press_dates",
+                    "type": "date[]",
+                    "remarks": "Eastern dates with a press, in order",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "press_date_counts",
+                    "type": "int[]",
+                    "remarks": "Presses on each of press_dates, in the same order",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "days_by_hour",
+                    "type": "int[]",
+                    "remarks": "On how many dates they pressed in each of the 24 Eastern hours, midnight first",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "presses_by_hour",
+                    "type": "int[]",
+                    "remarks": "Presses in each of the 24 Eastern hours, midnight first",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "busiest_minute_started_at",
+                    "type": "timestamp with time zone",
+                    "remarks": "Start of the 60 seconds with their most presses",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "busiest_minute_presses",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "texts_triggered",
+                    "type": "int",
+                    "remarks": "Texts sent to other people because of their presses",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "biggest_party_minute",
+                    "type": "timestamp with time zone",
+                    "remarks": "The clock minute they shared with the most others. Null if they never shared one",
+                    "constraints": {
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "biggest_party_other_contact_ids",
+                    "type": "int[]",
+                    "remarks": "The others who pressed in biggest_party_minute",
+                    "constraints": {
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "texts_answered",
+                    "type": "int",
+                    "remarks": "Texts set off by someone else that they pressed soon after",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "fastest_answer_millis",
+                    "type": "bigint",
+                    "remarks": "From a text to their first press. Null if they never answered one",
+                    "constraints": {
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "people_pressed_with",
+                    "type": "int",
+                    "remarks": "Other contacts who pressed in the same minute as them at least once",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "buddy_contact_id",
+                    "type": "int",
+                    "remarks": "The contact they shared the most minutes with. Null if they never shared one",
+                    "constraints": {
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "buddy_shared_minutes",
+                    "type": "int",
+                    "remarks": "Clock minutes in which both they and the buddy pressed",
+                    "constraints": {
+                      "nullable": true
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "longest_streak_days",
+                    "type": "int",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "longest_session_started_at",
+                    "type": "timestamp with time zone",
+                    "remarks": "Their longest run of presses without a gap of more than a minute",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "longest_session_millis",
+                    "type": "bigint",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "everyone_presses",
+                    "type": "int",
+                    "remarks": "Everyone's presses in the year, signed-out ones included. The same in all of a year's rows",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                },
+                {
+                  "column": {
+                    "name": "created_date",
+                    "type": "timestamp with time zone",
+                    "defaultValueComputed": "CURRENT_TIMESTAMP",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "addPrimaryKey": {
+              "tableName": "wrapped_stats",
+              "columnNames": "year, contact_id",
+              "constraintName": "pk_wrapped_stats"
+            }
+          },
+          {
+            "addForeignKeyConstraint": {
+              "baseTableName": "wrapped_stats",
+              "baseColumnNames": "contact_id",
+              "referencedTableName": "contact",
+              "referencedColumnNames": "id",
+              "constraintName": "wrapped_stats_contact_id_fk"
+            }
+          },
+          {
+            "sql": {
+              "sql": "ALTER TABLE wrapped_stats ADD CONSTRAINT ck_wrapped_stats_press_dates CHECK (cardinality(press_dates) = cardinality(press_date_counts))"
+            }
+          },
+          {
+            "sql": {
+              "sql": "ALTER TABLE wrapped_stats ADD CONSTRAINT ck_wrapped_stats_biggest_party CHECK ((biggest_party_minute is null) = (biggest_party_other_contact_ids is null))"
+            }
+          },
+          {
+            "sql": {
+              "sql": "ALTER TABLE wrapped_stats ADD CONSTRAINT ck_wrapped_stats_buddy CHECK ((buddy_contact_id is null) = (buddy_shared_minutes is null))"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
