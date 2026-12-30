@@ -4,6 +4,7 @@ import org.jdbi.v3.sqlobject.config.KeyColumn
 import org.jdbi.v3.sqlobject.config.ValueColumn
 import org.jdbi.v3.sqlobject.statement.SqlQuery
 import org.jdbi.v3.sqlobject.statement.SqlUpdate
+import sh.zachwal.button.db.jdbi.LongestPress
 import sh.zachwal.button.db.jdbi.Press
 import sh.zachwal.button.db.jdbi.RecentPressCount
 import java.sql.Timestamp
@@ -139,4 +140,26 @@ interface PressDAO {
         """
     )
     fun pressMillisByPersonSince(dayStart: Instant, searchFrom: Instant): Map<String, Long>
+
+    /**
+     * Each contact's longest press that started at or after [since], longest first. Presses under a second, still open,
+     * or with no contact are skipped.
+     *
+     * The 1-second condition has to match the where clause of idx_press_long_duration, or Postgres can't use that index.
+     */
+    @SqlQuery(
+        """
+        select c.name, best.time, best.released_at
+        from (
+            select distinct on (contact_id) contact_id, time, released_at
+            from public.press
+            where released_at - time >= interval '1 second' and time >= :since and contact_id is not null
+            order by contact_id, released_at - time desc, time
+        ) best
+            join public.contact c on c.id = best.contact_id
+        order by best.released_at - best.time desc, best.time
+        limit :limit
+        """
+    )
+    fun longestPressByContact(since: Instant, limit: Int): List<LongestPress>
 }
