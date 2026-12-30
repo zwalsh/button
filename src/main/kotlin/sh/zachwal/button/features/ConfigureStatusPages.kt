@@ -1,7 +1,9 @@
 package sh.zachwal.button.features
 
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.html.respondHtml
+import io.ktor.server.plugins.NotFoundException
 import io.ktor.server.plugins.statuspages.StatusPagesConfig
 import io.ktor.server.request.uri
 import io.sentry.Sentry
@@ -35,18 +37,9 @@ fun StatusPagesConfig.configureStatusPages() {
         }
     }
 
-    status(HttpStatusCode.NotFound) { call, status ->
-        call.respondHtml(HttpStatusCode.NotFound) {
-            statusPage("${status.value} Not Found") {
-                h1 {
-                    +"Resource not found"
-                }
-                p {
-                    +" ${status.value}, ${status.description}"
-                }
-            }
-        }
-    }
+    exception<NotFoundException> { call, _ -> call.respondNotFound() }
+
+    status(HttpStatusCode.NotFound) { call, _ -> call.respondNotFound() }
 
     exception<UnauthorizedException> { call, cause ->
         call.respondHtml(HttpStatusCode.Unauthorized) {
@@ -95,6 +88,20 @@ fun StatusPagesConfig.configureStatusPages() {
                 p {
                     +" ${status.value} ${status.description}"
                 }
+            }
+        }
+    }
+}
+
+private suspend fun ApplicationCall.respondNotFound() {
+    val status = HttpStatusCode.NotFound
+    respondHtml(status) {
+        statusPage("${status.value} Not Found") {
+            h1 {
+                +"Resource not found"
+            }
+            p {
+                +" ${status.value}, ${status.description}"
             }
         }
     }
