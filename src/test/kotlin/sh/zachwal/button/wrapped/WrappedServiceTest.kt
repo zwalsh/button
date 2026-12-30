@@ -1,165 +1,106 @@
 package sh.zachwal.button.wrapped
 
+import com.google.common.truth.Truth.assertThat
 import io.ktor.server.plugins.NotFoundException
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import org.jdbi.v3.core.Jdbi
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.extension.ExtendWith
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
-import sh.zachwal.button.db.jdbi.Press
+import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.WrappedLink
-import sh.zachwal.button.db.jdbi.WrappedRank
 import sh.zachwal.button.db.jdbi.contact
-import sh.zachwal.button.sms.ControlledContactMessagingService
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import kotlin.test.assertEquals
+import java.time.LocalDate
 
-class WrappedServiceTest {
+@ExtendWith(DatabaseExtension::class)
+class WrappedServiceTest(private val jdbi: Jdbi) {
 
-    private val wrappedDao: WrappedDAO = mockk {
-        every {
-            wrappedRanks(any(), any())
-        } returns listOf(
-            WrappedRank(
-                contactId = 1,
-                uniqueDays = 10,
-                uniqueDaysRank = 1,
-                uniqueDaysPercentile = 0.01,
-                rank = 1,
-                percentile = 0.01
-            )
-        )
-        every {
-            wrappedLinks()
-        } returns listOf(
-            WrappedLink("1", 2023, 1)
-        )
-    }
+    private val wrappedDao = jdbi.onDemand(WrappedDAO::class.java)
+    private val contact = contact(name = "Zach", phoneNumber = "+18001234567")
     private val contactDao: ContactDAO = mockk {
-        every { findContact(any()) } returns contact(name = "Zach", phoneNumber = "+18001234567")
+        every { findContact(any()) } returns contact
     }
-    private val messagingService: ControlledContactMessagingService = mockk()
-    private val service = WrappedService(contactDao, wrappedDao, messagingService, "localhost")
-
-    @Test
-    fun `includes count of presses`() {
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(1, Instant.now(), "", 1),
-            Press(1, Instant.now(), "", 1),
-            Press(1, Instant.now(), "", 1)
-        )
-
-        val wrapped = service.wrapped(2023, "1")
-
-        assertEquals(3, wrapped.count)
+    private val stats = WrappedStats(
+        count = 7,
+        rank = 2,
+        percentile = 50,
+        uniqueDaysCount = 2,
+        uniqueDaysRank = 3,
+        uniqueDaysPercentile = 60,
+        pressesByDate = mapOf(LocalDate.of(2023, 12, 10) to 5, LocalDate.of(2023, 12, 11) to 2),
+        pressesByWeekdayHour = weekdayHours(mondays = 2, sundays = 5, hour = 12),
+    )
+    private val calculator: WrappedStatsCalculator = mockk {
+        every { calculate(any(), any()) } returns mapOf(contact.id to stats)
     }
 
-    @Test
-    fun `includes favorite day with count`() {
-        val sundayNoon = Instant.parse("2023-12-10T12:00:00Z")
-        val sundayOne = sundayNoon.plus(1, ChronoUnit.HOURS)
-        val p1 = Press(1, time = sundayNoon, "", 1)
-        val p2 = p1.copy(time = sundayOne)
-        val p3 = p2.copy(time = sundayOne.plus(1, ChronoUnit.DAYS))
-        val p4 = p2.copy(time = sundayOne.plus(2, ChronoUnit.DAYS))
-        val p5 = p2.copy(time = sundayOne.plus(3, ChronoUnit.DAYS))
-        val p6 = p2.copy(time = sundayOne.plus(4, ChronoUnit.DAYS))
-        val p7 = p2.copy(time = sundayOne.plus(5, ChronoUnit.DAYS))
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            p1, p2, p3, p4, p5, p6, p7
-        )
+    private fun weekdayHours(mondays: Int = 0, sundays: Int, hour: Int) =
+        listOf(mondays, 0, 0, 0, 0, 0, sundays).map { presses -> List(24) { if (it == hour) presses else 0 } }
 
-        val wrapped = service.wrapped(2023, "1")
+    private fun service() = WrappedService(contactDao, wrappedDao, mockk(), "localhost", calculator)
 
-        assertEquals("Sunday", wrapped.favoriteDay)
-        assertEquals(2, wrapped.favoriteDayCount)
+    private fun link(year: Int, id: String = "id") = wrappedDao.insertWrappedLink(WrappedLink(id, year, contact.id))
+
+    private fun wrappedWith(stats: WrappedStats): Wrapped {
+        every { calculator.calculate(any(), any()) } returns mapOf(contact.id to stats)
+        link(2023)
+        return service().wrapped(2023, "id")
     }
 
     @Test
-    fun `includes favorite hour with count`() {
-        val sundayNoon = Instant.from(
-            DateTimeFormatter.ISO_ZONED_DATE_TIME.parse("2023-12-10T12:00:00-05:00")
-        )
+    fun `includes the contact's name and stats`() {
+        val wrapped = wrappedWith(stats)
 
-        val sundayOne = sundayNoon.plus(1, ChronoUnit.HOURS)
-        val p1 = Press(1, time = sundayNoon, "", 1)
-        val p2 = p1.copy(time = sundayOne)
-        val p3 = p1.copy(time = sundayNoon.plus(1, ChronoUnit.DAYS))
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(p1, p2, p3)
-
-        val wrapped = service.wrapped(2023, "1")
-
-        assertEquals("12PM", wrapped.favoriteHourString)
-        assertEquals(2, wrapped.favoriteHourCount)
+        assertThat(wrapped.name).isEqualTo("Zach")
+        assertThat(wrapped.count).isEqualTo(7)
+        assertThat(wrapped.percentile).isEqualTo(50)
+        assertThat(wrapped.favoriteDay).isEqualTo("Sunday")
+        assertThat(wrapped.favoriteDayCount).isEqualTo(5)
+        assertThat(wrapped.favoriteHourString).isEqualTo("12PM")
+        assertThat(wrapped.favoriteHourCount).isEqualTo(7)
     }
 
     @Test
     fun `formats favorite hour when 12AM`() {
-        val midnight = Instant.from(
-            DateTimeFormatter.ISO_ZONED_DATE_TIME.parse("2023-12-10T00:00:00-05:00")
-        )
-        val p1 = Press(1, time = midnight, "", 1)
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(p1)
+        val wrapped = wrappedWith(stats.copy(pressesByWeekdayHour = weekdayHours(sundays = 1, hour = 0)))
 
-        val wrapped = service.wrapped(2023, "1")
-
-        assertEquals("12AM", wrapped.favoriteHourString)
+        assertThat(wrapped.favoriteHourString).isEqualTo("12AM")
     }
 
     @Test
     fun `formats favorite hour when 11PM`() {
-        val midnight = Instant.from(
-            DateTimeFormatter.ISO_ZONED_DATE_TIME.parse("2023-12-10T23:00:00-05:00")
-        )
-        val p1 = Press(1, time = midnight, "", 1)
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(p1)
+        val wrapped = wrappedWith(stats.copy(pressesByWeekdayHour = weekdayHours(sundays = 1, hour = 23)))
 
-        val wrapped = service.wrapped(2023, "1")
-
-        assertEquals("11PM", wrapped.favoriteHourString)
+        assertThat(wrapped.favoriteHourString).isEqualTo("11PM")
     }
 
     @Test
-    fun `includes contact name`() {
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(1, Instant.now(), "", 1),
-        )
+    fun `only calculates a year once while it's cached`() {
+        link(2023)
+        val service = service()
 
-        val wrapped = service.wrapped(2023, "1")
+        service.wrapped(2023, "id")
+        service.wrapped(2023, "id")
 
-        assertEquals("Zach", wrapped.name)
-    }
-
-    @Test
-    fun `caches wrapped ranks`() {
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(1, Instant.now(), "", 1),
-        )
-
-        service.wrapped(2023, "1")
-        service.wrapped(2023, "1")
-
-        verify(exactly = 1) { wrappedDao.wrappedRanks(any(), any()) }
-    }
-
-    @Test
-    fun `caches wrapped`() {
-        every { wrappedDao.selectBetweenForContact(any(), any(), any()) } returns listOf(
-            Press(1, Instant.now(), "", 1),
-        )
-
-        service.wrapped(2023, "1")
-        service.wrapped(2023, "1")
-
-        verify(exactly = 1) { wrappedDao.selectBetweenForContact(any(), any(), any()) }
+        verify(exactly = 1) { calculator.calculate(any(), any()) }
     }
 
     @Test
     fun `a link only works for its own year`() {
-        assertThrows<NotFoundException> { service.wrapped(2022, "1") }
+        link(2023)
+
+        assertThrows<NotFoundException> { service().wrapped(2022, "id") }
+    }
+
+    @Test
+    fun `not found when the contact has no presses that year`() {
+        every { calculator.calculate(any(), any()) } returns emptyMap()
+        link(2023)
+
+        assertThrows<NotFoundException> { service().wrapped(2023, "id") }
     }
 }

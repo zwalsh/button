@@ -14,12 +14,11 @@ import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.Contact
 import sh.zachwal.button.db.jdbi.WrappedLink
-import sh.zachwal.button.db.jdbi.WrappedRank
 import sh.zachwal.button.random.RandomStringGenerator
 import sh.zachwal.button.sms.ControlledContactMessagingService
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.Month
 import java.time.ZoneId
 import java.time.format.TextStyle.FULL
@@ -29,7 +28,6 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.thread
-import kotlin.math.roundToInt
 
 @Singleton
 class WrappedService @Inject constructor(
@@ -38,6 +36,7 @@ class WrappedService @Inject constructor(
     private val controlledContactMessagingService: ControlledContactMessagingService,
     @Named("host")
     private val host: String,
+    private val statsCalculator: WrappedStatsCalculator,
 ) {
     private val threadPool = Executors.newFixedThreadPool(
         1,
@@ -52,15 +51,11 @@ class WrappedService @Inject constructor(
     private val randomStringGenerator = RandomStringGenerator()
     private val logger = LoggerFactory.getLogger(WrappedService::class.java)
 
-    private val wrappedRanksCache = CacheBuilder.newBuilder()
-        .maximumSize(1)
-        .expireAfterWrite(1, TimeUnit.DAYS)
-        .build<Pair<Instant, Instant>, List<WrappedRank>>()
-
-    private val wrappedCache = CacheBuilder.newBuilder()
-        .maximumSize(100)
+    /** Everyone's stats for a year, by contact id. */
+    private val statsCache = CacheBuilder.newBuilder()
+        .maximumSize(5)
         .expireAfterWrite(1, TimeUnit.HOURS)
-        .build<String, Wrapped>()
+        .build<Int, Map<Int, WrappedStats>>()
 
     init {
         Runtime.getRuntime().addShutdownHook(
@@ -130,13 +125,6 @@ class WrappedService @Inject constructor(
         }
     }
 
-    private fun wrappedRanks(fromInstant: Instant, toInstant: Instant): List<WrappedRank> {
-        return wrappedRanksCache.get(fromInstant to toInstant) {
-            logger.info("Fetching wrapped ranks for {} to {}.", fromInstant, toInstant)
-            wrappedDAO.wrappedRanks(fromInstant, toInstant)
-        }
-    }
-
     /**
      * Finds the Wrapped for a link. Throws [NotFoundException] if there's no such link for that year.
      */
@@ -145,71 +133,41 @@ class WrappedService @Inject constructor(
             .find { it.wrappedId == id && it.year == year }
             ?: throw NotFoundException("Could not find Wrapped with id $id for $year")
 
-        val contact = contactDAO.findContact(wrappedLink.contactId) ?: throw NotFoundException(
-            "Could not " +
-                "find contact with id $id."
-        )
+        val contact = contactDAO.findContact(wrappedLink.contactId)
+            ?: throw NotFoundException("Could not find contact with id $id.")
 
-        return wrappedCache.get(id) {
-            buildWrapped(year, contact)
-        }
+        val stats = statsCache.get(year) {
+            logger.info("Calculating Wrapped stats for {}", year)
+            statsCalculator.calculate(startOfYearInstant(year), endOfYearInstant(year))
+        }[contact.id]
+            ?: throw NotFoundException("No presses in $year for contact ${contact.id}")
+
+        return buildWrapped(year, contact, stats)
     }
 
-    private fun buildWrapped(year: Int, contact: Contact): Wrapped {
-        logger.info("Building wrapped for {} and contact={}", year, contact)
-        val presses = wrappedDAO.selectBetweenForContact(
-            begin = startOfYearInstant(year),
-            end = endOfYearInstant(year),
-            contactId = contact.id
-        )
-        val countByDay = presses.groupBy {
-            LocalDate.ofInstant(it.time, easternTime).dayOfWeek
-        }
-        val favoriteDay = countByDay.entries.maxByOrNull {
-            it.value.count()
-        }!!
-
-        val countByHour = presses.groupBy {
-            LocalDateTime.ofInstant(it.time, easternTime).hour
-        }
-        val favoriteHour = countByHour.entries.maxByOrNull {
-            it.value.count()
-        }!!
-        val hour = favoriteHour.key
-        val favoriteHour12Hour = if (hour % 12 == 0) 12 else hour % 12
-        val favoriteHourAmPm = if (favoriteHour.key < 12) {
-            "AM"
-        } else {
-            "PM"
-        }
-        val favoriteHourString = "$favoriteHour12Hour$favoriteHourAmPm"
-
-        val wrappedRanks = wrappedRanks(
-            fromInstant = startOfYearInstant(year),
-            toInstant = endOfYearInstant(year)
-        )
-
-        val wrappedRank = wrappedRanks.find { it.contactId == contact.id }!!
+    private fun buildWrapped(year: Int, contact: Contact, stats: WrappedStats): Wrapped {
+        val pressesByWeekday = stats.pressesByWeekdayHour.map { it.sum() }
+        val favoriteDayCount = pressesByWeekday.max()
+        val favoriteDay = DayOfWeek.of(pressesByWeekday.indexOf(favoriteDayCount) + 1)
+        val pressesByHour = (0..23).map { hour -> stats.pressesByWeekdayHour.sumOf { it[hour] } }
+        val favoriteHourCount = pressesByHour.max()
+        val favoriteHour = pressesByHour.indexOf(favoriteHourCount)
+        val favoriteHour12Hour = if (favoriteHour % 12 == 0) 12 else favoriteHour % 12
+        val favoriteHourAmPm = if (favoriteHour < 12) "AM" else "PM"
 
         return Wrapped(
             year = year,
             name = contact.name,
-            count = presses.size,
-            favoriteDay = favoriteDay.key.getDisplayName(FULL, Locale.US),
-            favoriteDayCount = favoriteDay.value.size,
-            favoriteHourString = favoriteHourString,
-            favoriteHourCount = favoriteHour.value.size,
-            rank = wrappedRank.rank,
-            percentile = percentileAsInt(wrappedRank.percentile),
-            uniqueDaysCount = wrappedRank.uniqueDays,
-            uniqueDaysRank = wrappedRank.uniqueDaysRank,
-            uniqueDaysPercentile = percentileAsInt(wrappedRank.uniqueDaysPercentile)
+            count = stats.count,
+            favoriteDay = favoriteDay.getDisplayName(FULL, Locale.US),
+            favoriteDayCount = favoriteDayCount,
+            favoriteHourString = "$favoriteHour12Hour$favoriteHourAmPm",
+            favoriteHourCount = favoriteHourCount,
+            rank = stats.rank,
+            percentile = stats.percentile,
+            uniqueDaysCount = stats.uniqueDaysCount,
+            uniqueDaysRank = stats.uniqueDaysRank,
+            uniqueDaysPercentile = stats.uniqueDaysPercentile,
         )
     }
-
-    private fun percentileAsInt(percentile: Double) =
-        (percentile * 100)
-            .roundToInt()
-            .takeIf { it != 0 }
-            ?: 1 // round 0% to 1%
 }

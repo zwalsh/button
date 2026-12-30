@@ -1,0 +1,67 @@
+package sh.zachwal.button.wrapped
+
+import sh.zachwal.button.db.dao.WrappedDAO
+import sh.zachwal.button.db.jdbi.HourlyPresses
+import java.time.DayOfWeek
+import java.time.Instant
+import javax.inject.Inject
+import kotlin.math.roundToInt
+
+/**
+ * Calculates everyone's [WrappedStats] together, since ranks compare them anyway.
+ */
+class WrappedStatsCalculator @Inject constructor(
+    private val wrappedDAO: WrappedDAO
+) {
+
+    /** Stats by contact id, for contacts who pressed between [from] (inclusive) and [to] (exclusive). */
+    fun calculate(from: Instant, to: Instant): Map<Int, WrappedStats> {
+        val hourlyByContact = wrappedDAO.hourlyPresses(from, to).groupBy { it.contactId }
+        val counts = hourlyByContact.mapValues { (_, hours) -> hours.sumOf { it.presses } }
+        val uniqueDays = hourlyByContact.mapValues { (_, hours) -> hours.distinctBy { it.date }.size }
+        val countRankings = rankContacts(counts)
+        val uniqueDaysRankings = rankContacts(uniqueDays)
+
+        return hourlyByContact.mapValues { (contactId, hours) ->
+            val pressesByDate = sumPresses(hours) { it.date }.toSortedMap()
+            val pressesByWeekdayHour = sumPresses(hours) { it.date.dayOfWeek to it.hour }
+
+            WrappedStats(
+                count = counts.getValue(contactId),
+                rank = countRankings.getValue(contactId).rank,
+                percentile = countRankings.getValue(contactId).percentile,
+                uniqueDaysCount = uniqueDays.getValue(contactId),
+                uniqueDaysRank = uniqueDaysRankings.getValue(contactId).rank,
+                uniqueDaysPercentile = uniqueDaysRankings.getValue(contactId).percentile,
+                pressesByDate = pressesByDate,
+                pressesByWeekdayHour = DayOfWeek.entries.map { day ->
+                    (0..23).map { hour -> pressesByWeekdayHour[day to hour] ?: 0 }
+                },
+            )
+        }
+    }
+
+    private fun <K> sumPresses(hours: List<HourlyPresses>, key: (HourlyPresses) -> K): Map<K, Int> =
+        hours.groupingBy(key).fold(0) { total, hour -> total + hour.presses }
+
+    private data class Ranking(val rank: Int, val percentile: Int)
+
+    /**
+     * Ranks each contact by their total, highest first. Contacts with equal totals share a rank.
+     *
+     * @param totalByContact contact id to their total for the year, such as presses or days pressed
+     */
+    private fun rankContacts(totalByContact: Map<Int, Int>): Map<Int, Ranking> {
+        val otherContacts = totalByContact.size - 1
+        return totalByContact.mapValues { (_, total) ->
+            val contactsAhead = totalByContact.values.count { it > total }
+            Ranking(rank = contactsAhead + 1, percentile = topPercent(contactsAhead, otherContacts))
+        }
+    }
+
+    /** The X in "top X%": 1 for first place, 100 for last. */
+    private fun topPercent(contactsAhead: Int, otherContacts: Int): Int {
+        if (contactsAhead == 0) return 1
+        return (100.0 * contactsAhead / otherContacts).roundToInt().coerceAtLeast(1)
+    }
+}

@@ -3,43 +3,28 @@ package sh.zachwal.button.db.dao
 import org.jdbi.v3.sqlobject.customizer.BindBean
 import org.jdbi.v3.sqlobject.statement.SqlQuery
 import org.jdbi.v3.sqlobject.statement.SqlUpdate
-import sh.zachwal.button.db.jdbi.Press
+import sh.zachwal.button.db.jdbi.HourlyPresses
 import sh.zachwal.button.db.jdbi.WrappedLink
-import sh.zachwal.button.db.jdbi.WrappedRank
 import java.time.Instant
 
 interface WrappedDAO {
 
     /**
-     * Returns a ranked list of contacts
+     * Presses per contact for each Eastern hour that has any.
      */
     @SqlQuery(
         """
-            select 
-              c.id as contactId,
-              count(distinct date_trunc('day', p.time)) as uniqueDays,
-              rank() over (order by count(distinct date_trunc('day', p.time)) desc) as uniqueDaysRank,
-              percent_rank() over (order by count(distinct date_trunc('day', p.time)) desc) as uniqueDaysPercentile,
-              rank() over (order by count(*) desc) as rank,
-              percent_rank() over (order by count(*) desc) as percentile
-            from 
-              contact c 
-              left join press p on p.contact_id = c.id
-            where 
-              (p.time > ? AND p.time <= ?) 
-              OR p is null 
-            group by 
-              c.id
-            order by 
-              rank;
+            select
+              contact_id,
+              (time at time zone 'America/New_York')::date as date,
+              extract(hour from time at time zone 'America/New_York')::int as hour,
+              count(*) as presses
+            from press
+            where time >= :from and time < :to and contact_id is not null
+            group by 1, 2, 3
         """
     )
-    fun wrappedRanks(fromInstant: Instant, toInstant: Instant): List<WrappedRank>
-
-    @SqlQuery(
-        "select * from public.press where time > ? and time < ? and contact_id = ? order by time"
-    )
-    fun selectBetweenForContact(begin: Instant, end: Instant, contactId: Int): List<Press>
+    fun hourlyPresses(from: Instant, to: Instant): List<HourlyPresses>
 
     @SqlQuery(
         """
