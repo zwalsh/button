@@ -1,8 +1,5 @@
 package sh.zachwal.button.wrapped
 
-import com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.readValue
 import com.google.common.cache.CacheBuilder
 import com.google.common.util.concurrent.ThreadFactoryBuilder
 import com.google.inject.name.Named
@@ -15,11 +12,9 @@ import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
-import sh.zachwal.button.db.jdbi.StoredWrappedStats
 import sh.zachwal.button.db.jdbi.WrappedLink
 import sh.zachwal.button.random.RandomStringGenerator
 import sh.zachwal.button.sms.ControlledContactMessagingService
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
@@ -30,9 +25,6 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.thread
 
-/** How long after midnight on New Year's to wait for the last presses to be saved. */
-private val LATE_WRITES: Duration = Duration.ofMinutes(10)
-
 @Singleton
 class WrappedService @Inject constructor(
     private val contactDAO: ContactDAO,
@@ -41,7 +33,6 @@ class WrappedService @Inject constructor(
     @Named("host")
     private val host: String,
     private val statsCalculator: WrappedStatsCalculator,
-    objectMapper: ObjectMapper,
 ) {
     private val threadPool = Executors.newFixedThreadPool(
         1,
@@ -55,9 +46,6 @@ class WrappedService @Inject constructor(
     private val easternTime = ZoneId.of("America/New_York")
     private val randomStringGenerator = RandomStringGenerator()
     private val logger = LoggerFactory.getLogger(WrappedService::class.java)
-
-    // Rows stored by a newer version may have fields this one doesn't know
-    private val statsMapper = objectMapper.copy().disable(FAIL_ON_UNKNOWN_PROPERTIES)
 
     /** Everyone's stats for a year, by contact id. */
     private val statsCache = CacheBuilder.newBuilder()
@@ -144,32 +132,12 @@ class WrappedService @Inject constructor(
         val contact = contactDAO.findContact(wrappedLink.contactId)
             ?: throw NotFoundException("Could not find contact with id $id.")
 
-        val stats = statsCache.get(year) { statsForYear(year) }[contact.id]
+        val stats = statsCache.get(year) {
+            logger.info("Calculating Wrapped stats for {}", year)
+            statsCalculator.calculate(startOfYearInstant(year), endOfYearInstant(year))
+        }[contact.id]
             ?: throw NotFoundException("No presses in $year for contact ${contact.id}")
 
         return Wrapped(year, contact.name, stats)
-    }
-
-    /**
-     * Reads the year's stats from the database, or calculates them if they aren't there. They're only
-     * stored once the year is over, since they keep changing until then.
-     */
-    private fun statsForYear(year: Int): Map<Int, WrappedStats> {
-        val stored = wrappedDAO.findStats(year)
-        if (stored.isNotEmpty()) {
-            return stored.associate { it.contactId to statsMapper.readValue<WrappedStats>(it.stats) }
-        }
-
-        logger.info("Calculating Wrapped stats for {}", year)
-        val yearIsOver = Instant.now() > endOfYearInstant(year).plus(LATE_WRITES)
-        val stats = statsCalculator.calculate(startOfYearInstant(year), endOfYearInstant(year))
-        if (yearIsOver) {
-            wrappedDAO.insertStats(
-                year,
-                stats.map { (contactId, s) -> StoredWrappedStats(contactId, statsMapper.writeValueAsString(s)) }
-            )
-            logger.info("Stored Wrapped stats for {} contacts for {}", stats.size, year)
-        }
-        return stats
     }
 }

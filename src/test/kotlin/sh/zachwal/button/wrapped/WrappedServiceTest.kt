@@ -1,7 +1,5 @@
 package sh.zachwal.button.wrapped
 
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.google.common.truth.Truth.assertThat
 import io.ktor.server.plugins.NotFoundException
 import io.mockk.every
@@ -16,12 +14,10 @@ import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.WrappedLink
 import sh.zachwal.button.db.jdbi.contact
-import java.time.LocalDate
 
 @ExtendWith(DatabaseExtension::class)
 class WrappedServiceTest(private val jdbi: Jdbi) {
 
-    private val thisYear = LocalDate.now().year
     private val wrappedDao = jdbi.onDemand(WrappedDAO::class.java)
     private val contact = contact(name = "Zach", phoneNumber = "+18001234567")
     private val contactDao: ContactDAO = mockk {
@@ -32,10 +28,7 @@ class WrappedServiceTest(private val jdbi: Jdbi) {
         every { calculate(any(), any()) } returns mapOf(contact.id to stats)
     }
 
-    private fun service() = WrappedService(
-        contactDao, wrappedDao, mockk(), "localhost", calculator,
-        jacksonObjectMapper().registerModule(JavaTimeModule())
-    )
+    private fun service() = WrappedService(contactDao, wrappedDao, mockk(), "localhost", calculator)
 
     private fun link(year: Int, id: String = "id") = wrappedDao.insertWrappedLink(WrappedLink(id, year, contact.id))
 
@@ -47,29 +40,14 @@ class WrappedServiceTest(private val jdbi: Jdbi) {
     }
 
     @Test
-    fun `stores a past year and doesn't calculate it again, even after a restart`() {
+    fun `only calculates a year once while it's cached`() {
         link(2023)
-
-        val first = service().wrapped(2023, "id")
-        val afterRestart = service().wrapped(2023, "id")
-
-        assertThat(afterRestart).isEqualTo(first)
-        verify(exactly = 1) { calculator.calculate(any(), any()) }
-        val stored = jacksonObjectMapper().registerModule(JavaTimeModule())
-            .readValue(wrappedDao.findStats(2023).single().stats, WrappedStats::class.java)
-        assertThat(stored).isEqualTo(stats)
-    }
-
-    @Test
-    fun `caches the current year but doesn't store it`() {
-        link(thisYear)
         val service = service()
 
-        service.wrapped(thisYear, "id")
-        service.wrapped(thisYear, "id")
+        service.wrapped(2023, "id")
+        service.wrapped(2023, "id")
 
         verify(exactly = 1) { calculator.calculate(any(), any()) }
-        assertThat(wrappedDao.findStats(thisYear)).isEmpty()
     }
 
     @Test
