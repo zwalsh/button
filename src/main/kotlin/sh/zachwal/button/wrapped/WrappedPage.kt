@@ -120,6 +120,9 @@ private fun weekdayCard(wrapped: Wrapped) = Card("weekday", "You pressed most of
     bigText(formatWeekdays(wrapped.favoriteDay), maxSize = 80, maxWidth = 330)
     div(classes = "middle") {
         graphic(weekdayStacks(wrapped.daysByWeekday, wrapped.favoriteDay))
+        val days = wrapped.daysByWeekday.getValue(wrapped.favoriteDay)
+        val weekday = wrapped.favoriteDay.getDisplayName(TextStyle.FULL, Locale.US)
+        span(classes = "pill") { +if (days == 1) "1 $weekday" else "$days different ${weekday}s" }
     }
 }
 
@@ -132,6 +135,8 @@ private fun timeCard(wrapped: Wrapped) = Card("time", "You pressed most often at
                 bigText(formatHour(wrapped.favoriteHour), maxSize = 46, maxWidth = 112)
             }
         }
+        val days = wrapped.stats.daysByHour[wrapped.favoriteHour]
+        span(classes = "pill") { +if (days == 1) "1 day" else "$days different days" }
     }
 }
 
