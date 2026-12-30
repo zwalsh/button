@@ -127,6 +127,8 @@ class WrappedStatsCalculatorTest {
             every { busiestMinutes(from, to) } returns listOf(BusiestMinute(1, noon, 9), BusiestMinute(2, noon, 1))
             every { textsTriggered(from, to) } returns listOf(TextsTriggered(1, 40))
             every { biggestParties(from, to) } returns listOf(BiggestParty(1, noon, listOf(2, 3)))
+            every { textsAnswered(from, to) } returns emptyList()
+            every { pressedTogether(from, to) } returns emptyList()
         }
 
         val stats = WrappedStatsCalculator(wrappedDAO).calculate(from, to)
