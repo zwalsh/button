@@ -35,6 +35,16 @@ internal fun formatHour(hour: Int): String {
 /** Such as "Sundays". */
 internal fun formatWeekdays(day: DayOfWeek): String = "${day.getDisplayName(TextStyle.FULL, Locale.US)}s"
 
+/** Such as "15 seconds" or "2m 5s". Rounds down, but never to no time at all. */
+internal fun formatAnswerTime(millis: Long): String {
+    val seconds = maxOf(1, millis / 1000)
+    return when {
+        seconds == 1L -> "1 second"
+        seconds < 60 -> "$seconds seconds"
+        else -> "${seconds / 60}m ${seconds % 60}s"
+    }
+}
+
 internal fun ordinal(n: Int): String {
     val suffix = when {
         n % 100 in 11..13 -> "th"

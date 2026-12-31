@@ -8,6 +8,8 @@ import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.PressedTogether
+import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
 import java.time.Instant
 import java.time.LocalDate
@@ -18,7 +20,11 @@ class WrappedStatsCalculatorTest {
     private val from = Instant.parse("2025-01-01T05:00:00Z")
     private val to = Instant.parse("2026-01-01T05:00:00Z")
 
-    private fun calculate(vararg hourlyPresses: HourlyPresses): Map<Int, WrappedStats> {
+    private fun calculate(
+        vararg hourlyPresses: HourlyPresses,
+        textsAnswered: List<TextsAnswered> = emptyList(),
+        pressedTogether: List<PressedTogether> = emptyList(),
+    ): Map<Int, WrappedStats> {
         val wrappedDAO: WrappedDAO = mockk {
             every { hourlyPresses(from, to) } returns hourlyPresses.toList()
             // Everyone who pressed has a busiest minute
@@ -26,9 +32,18 @@ class WrappedStatsCalculatorTest {
                 hourlyPresses.map { it.contactId }.distinct().map { BusiestMinute(it, from, 1) }
             every { textsTriggered(from, to) } returns emptyList()
             every { biggestParties(from, to) } returns emptyList()
+            every { textsAnswered(from, to) } returns textsAnswered
+            every { pressedTogether(from, to) } returns pressedTogether
         }
         return WrappedStatsCalculator(wrappedDAO).calculate(from, to)
     }
+
+    /** Contact 1's stats, having shared minutes with these people. */
+    private fun calculatePressedWith(vararg others: PressedTogether) =
+        calculate(HourlyPresses(1, monday, 12, 100), pressedTogether = others.toList()).getValue(1)
+
+    private fun together(otherContactId: Int, shared: Int) =
+        PressedTogether(1, otherContactId, sharedMinutes = shared)
 
     /** Stats for contacts 1, 2, 3... who pressed this many times each. */
     private fun calculateForCounts(vararg counts: Int) = calculate(
@@ -112,6 +127,8 @@ class WrappedStatsCalculatorTest {
             every { busiestMinutes(from, to) } returns listOf(BusiestMinute(1, noon, 9), BusiestMinute(2, noon, 1))
             every { textsTriggered(from, to) } returns listOf(TextsTriggered(1, 40))
             every { biggestParties(from, to) } returns listOf(BiggestParty(1, noon, listOf(2, 3)))
+            every { textsAnswered(from, to) } returns emptyList()
+            every { pressedTogether(from, to) } returns emptyList()
         }
 
         val stats = WrappedStatsCalculator(wrappedDAO).calculate(from, to)
@@ -122,5 +139,48 @@ class WrappedStatsCalculatorTest {
         assertThat(stats.getValue(2).busiestMinute).isEqualTo(BusiestMinuteStats(noon, 1))
         assertThat(stats.getValue(2).textsTriggered).isEqualTo(0)
         assertThat(stats.getValue(2).biggestParty).isNull()
+    }
+
+    @Test
+    fun `answered texts and the fastest answer are each contact's own`() {
+        val stats = calculate(
+            HourlyPresses(1, monday, 12, 1),
+            HourlyPresses(2, monday, 12, 1),
+            textsAnswered = listOf(TextsAnswered(1, answered = 16, fastestMillis = 15_000)),
+        )
+
+        assertThat(stats.getValue(1).textsAnswered).isEqualTo(16)
+        assertThat(stats.getValue(1).fastestAnswerMillis).isEqualTo(15_000)
+        assertThat(stats.getValue(2).textsAnswered).isEqualTo(0)
+        assertThat(stats.getValue(2).fastestAnswerMillis).isNull()
+    }
+
+    @Test
+    fun `counts everyone pressed with, however briefly`() {
+        val stats = calculatePressedWith(together(2, shared = 1), together(3, shared = 9))
+
+        assertThat(stats.peoplePressedWith).isEqualTo(2)
+    }
+
+    @Test
+    fun `someone who always pressed alone has no buddy`() {
+        val stats = calculatePressedWith()
+
+        assertThat(stats.peoplePressedWith).isEqualTo(0)
+        assertThat(stats.buddy).isNull()
+    }
+
+    @Test
+    fun `buddy is the person with the most shared minutes, even if it's only one`() {
+        assertThat(calculatePressedWith(together(2, shared = 4), together(3, shared = 5)).buddy)
+            .isEqualTo(BuddyStats(3, 5))
+        assertThat(calculatePressedWith(together(2, shared = 1)).buddy).isEqualTo(BuddyStats(2, 1))
+    }
+
+    @Test
+    fun `equal shared minutes go to the older contact`() {
+        val stats = calculatePressedWith(together(3, shared = 3), together(2, shared = 3))
+
+        assertThat(stats.buddy).isEqualTo(BuddyStats(2, 3))
     }
 }

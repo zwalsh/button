@@ -6,6 +6,8 @@ import org.jdbi.v3.sqlobject.statement.SqlUpdate
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.PressedTogether
+import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
 import sh.zachwal.button.db.jdbi.WrappedLink
 import java.time.Instant
@@ -91,6 +93,57 @@ interface WrappedDAO {
         """
     )
     fun biggestParties(from: Instant, to: Instant): List<BiggestParty>
+
+    /**
+     * How often each contact pressed within 10 minutes of a text that someone else set off. Texts that
+     * arrived while they were already pressing (in the 10 minutes before) don't count.
+     */
+    @SqlQuery(
+        """
+            with texts as (
+              select s.contact_id, s.notification_id, min(s.sent_date) as sent_date
+              from sent_message s join notification n on n.id = s.notification_id
+              where s.sent_date >= :from and s.sent_date < :to
+                and n.triggered_by_contact_id is distinct from s.contact_id
+              group by s.contact_id, s.notification_id
+            )
+            select
+              t.contact_id,
+              count(*) as answered,
+              (extract(epoch from min(answer.time - t.sent_date)) * 1000)::bigint as fastest_millis
+            from texts t
+              cross join lateral (
+                select min(p.time) as time from press p
+                where p.contact_id = t.contact_id
+                  and p.time > t.sent_date and p.time < t.sent_date + interval '10 minutes'
+              ) answer
+            where answer.time is not null
+              and not exists (
+                select 1 from press p
+                where p.contact_id = t.contact_id
+                  and p.time <= t.sent_date and p.time > t.sent_date - interval '10 minutes'
+              )
+            group by t.contact_id
+        """
+    )
+    fun textsAnswered(from: Instant, to: Instant): List<TextsAnswered>
+
+    /**
+     * Every pair of contacts who pressed in the same clock minute, once in each direction.
+     */
+    @SqlQuery(
+        """
+            with active as (
+              select distinct contact_id, date_trunc('minute', time) as minute
+              from press
+              where time >= :from and time < :to and contact_id is not null
+            )
+            select a.contact_id, b.contact_id as other_contact_id, count(*) as shared_minutes
+            from active a join active b on b.minute = a.minute and b.contact_id <> a.contact_id
+            group by a.contact_id, b.contact_id
+        """
+    )
+    fun pressedTogether(from: Instant, to: Instant): List<PressedTogether>
 
     @SqlQuery(
         """

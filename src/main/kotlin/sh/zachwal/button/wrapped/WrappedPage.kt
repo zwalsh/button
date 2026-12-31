@@ -42,7 +42,10 @@ private fun cards(wrapped: Wrapped): List<Card> = listOfNotNull(
     timeCard(wrapped),
     peakCard(wrapped),
     textsCard(wrapped),
+    answeredCard(wrapped),
+    peopleCard(wrapped),
     partyCard(wrapped),
+    buddyCard(wrapped),
     summaryCard(wrapped),
 )
 
@@ -227,6 +230,55 @@ private fun partyCard(wrapped: Wrapped): Card? {
 }
 
 private fun pressOrPresses(count: Int) = if (count == 1) "press" else "presses"
+
+private fun answeredCard(wrapped: Wrapped): Card? {
+    val answered = wrapped.stats.textsAnswered
+    val fastest = wrapped.stats.fastestAnswerMillis
+    if (answered == 0 || fastest == null) return null
+    val question = "You answered the Button’s texts…"
+    return Card("answered", question) {
+        h2 { +question }
+        bigText(formatCount(answered), maxSize = 122, maxWidth = 330)
+        h2 { +if (answered == 1) "time." else "times." }
+        div(classes = "middle") {
+            graphic(answeredText())
+            span(classes = "pill") { +"Fastest: ${formatAnswerTime(fastest)}" }
+        }
+    }
+}
+
+private fun peopleCard(wrapped: Wrapped): Card? {
+    val people = wrapped.stats.peoplePressedWith
+    if (people == 0) return null
+    return Card("people", "You pressed with…") {
+        h2 { +"You pressed with…" }
+        bigText(formatCount(people), maxSize = 122, maxWidth = 330)
+        h2 { +if (people == 1) "different person." else "different people." }
+        div(classes = "middle") {
+            graphic(crowd(people))
+        }
+    }
+}
+
+/** A long name shrinks, but no smaller than this. Past that it wraps, then ends in an ellipsis after two lines. */
+private const val SMALLEST_NAME = 36
+
+private fun buddyCard(wrapped: Wrapped): Card? {
+    val buddy = wrapped.stats.buddy ?: return null
+    val name = wrapped.namesByContactId[buddy.contactId] ?: return null
+    return Card("buddy", "You pressed most often with…") {
+        h2 { +"You pressed most often with…" }
+        p(classes = "big name") {
+            attributes["style"] = "--size: ${maxOf(SMALLEST_NAME, fitSize(name, maxSize = 88, maxWidth = 320))}"
+            +name
+        }
+        div(classes = "middle") {
+            graphic(twoButtons())
+            val minutes = if (buddy.sharedMinutes == 1) "minute" else "minutes"
+            span(classes = "pill") { +"${formatCount(buddy.sharedMinutes)} $minutes pressing together" }
+        }
+    }
+}
 
 private fun summaryCard(wrapped: Wrapped) = Card("summary") {
     h2 { +"${wrapped.name}’s ${wrapped.year}" }

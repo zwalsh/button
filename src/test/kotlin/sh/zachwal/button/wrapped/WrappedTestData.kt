@@ -22,4 +22,8 @@ fun wrappedStats() = WrappedStats(
     busiestMinute = BusiestMinuteStats(Instant.parse("2023-12-10T17:00:00Z"), 384),
     textsTriggered = 1232,
     biggestParty = BiggestPartyStats(Instant.parse("2023-07-05T01:41:00Z"), listOf(7, 8)),
+    textsAnswered = 16,
+    fastestAnswerMillis = 15_000,
+    peoplePressedWith = 24,
+    buddy = BuddyStats(contactId = 2, sharedMinutes = 12),
 )

@@ -2,6 +2,7 @@ package sh.zachwal.button.wrapped
 
 import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.PressedTogether
 import java.time.Instant
 import javax.inject.Inject
 import kotlin.math.roundToInt
@@ -24,11 +25,15 @@ class WrappedStatsCalculator @Inject constructor(
         val textsTriggered = wrappedDAO.textsTriggered(from, to).associateBy { it.contactId }
         val biggestParties = wrappedDAO.biggestParties(from, to).associateBy { it.contactId }
 
+        val textsAnswered = wrappedDAO.textsAnswered(from, to).associateBy { it.contactId }
+        val pressedTogether = wrappedDAO.pressedTogether(from, to).groupBy { it.contactId }
+
         return hourlyByContact.mapValues { (contactId, hours) ->
             val pressesByDate = sumPresses(hours) { it.date }.toSortedMap()
             // There's one row for each date and hour, so an hour's rows are the dates it was pressed on
             val daysByHour = hours.groupingBy { it.hour }.eachCount()
             val pressesByHour = sumPresses(hours) { it.hour }
+            val others = pressedTogether[contactId].orEmpty()
 
             WrappedStats(
                 count = counts.getValue(contactId),
@@ -47,6 +52,10 @@ class WrappedStatsCalculator @Inject constructor(
                 biggestParty = biggestParties[contactId]?.let {
                     BiggestPartyStats(it.minute, it.otherContactIds)
                 },
+                textsAnswered = textsAnswered[contactId]?.answered ?: 0,
+                fastestAnswerMillis = textsAnswered[contactId]?.fastestMillis,
+                peoplePressedWith = others.size,
+                buddy = buddy(others),
             )
         }
     }
@@ -74,4 +83,9 @@ class WrappedStatsCalculator @Inject constructor(
         if (contactsAhead == 0) return 1
         return (100.0 * contactsAhead / otherContacts).roundToInt().coerceAtLeast(1)
     }
+
+    /** The person they shared the most minutes of pressing with. Ties go to the older contact. */
+    private fun buddy(others: List<PressedTogether>): BuddyStats? = others
+        .maxWithOrNull(compareBy<PressedTogether> { it.sharedMinutes }.thenByDescending { it.otherContactId })
+        ?.let { BuddyStats(it.otherContactId, it.sharedMinutes) }
 }
