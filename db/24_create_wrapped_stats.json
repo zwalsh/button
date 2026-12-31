@@ -2,30 +2,6 @@
   "databaseChangeLog": [
     {
       "changeSet": {
-        "id": "24_drop_wrapped_stats",
-        "author": "zach",
-        "comment": "testbutton ran an older design of this table, which kept the numbers as JSON",
-        "preConditions": [
-          {
-            "onFail": "MARK_RAN"
-          },
-          {
-            "tableExists": {
-              "tableName": "wrapped_stats"
-            }
-          }
-        ],
-        "changes": [
-          {
-            "dropTable": {
-              "tableName": "wrapped_stats"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "changeSet": {
         "id": "24_create_wrapped_stats",
         "author": "zach",
         "changes": [

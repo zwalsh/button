@@ -12,12 +12,12 @@ import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
+import sh.zachwal.button.db.dao.WrappedStatsDAO
 import sh.zachwal.button.db.jdbi.WrappedLink
 import sh.zachwal.button.db.jdbi.WrappedStatsRow
 import sh.zachwal.button.random.RandomStringGenerator
 import sh.zachwal.button.sms.ControlledContactMessagingService
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
@@ -28,13 +28,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.concurrent.thread
 
-/** How long after a year ends to wait for its last presses and answers to texts. */
-private val LATE_WRITES: Duration = Duration.ofMinutes(10)
-
 @Singleton
 class WrappedService @Inject constructor(
     private val contactDAO: ContactDAO,
     private val wrappedDAO: WrappedDAO,
+    private val wrappedStatsDAO: WrappedStatsDAO,
     private val controlledContactMessagingService: ControlledContactMessagingService,
     @Named("host")
     private val host: String,
@@ -81,9 +79,7 @@ class WrappedService @Inject constructor(
             .atStartOfDay(easternTime)
             .toInstant()
 
-    /** Whether a year's numbers are done changing. */
-    private fun yearIsOver(year: Int): Boolean =
-        !clock.instant().isBefore(endOfYearInstant(year).plus(LATE_WRITES))
+    private fun yearIsOver(year: Int): Boolean = !clock.instant().isBefore(endOfYearInstant(year))
 
     fun createWrappedLinks(year: Int) {
         val links = wrappedDAO.wrappedLinks()
@@ -159,7 +155,7 @@ class WrappedService @Inject constructor(
      * over before calculating started.
      */
     private fun statsForYear(key: StatsKey): Map<Int, WrappedStats> {
-        val stored = wrappedDAO.storedStats(key.year)
+        val stored = wrappedStatsDAO.storedStats(key.year)
         if (stored.isNotEmpty()) {
             return stored.associate { it.contactId to it.toStats() }
         }
@@ -182,7 +178,7 @@ class WrappedService @Inject constructor(
             // In the same order every time, so two servers storing at once can't deadlock
             val rows = statsByContactId.toSortedMap()
                 .map { (contactId, stats) -> WrappedStatsRow.of(year, contactId, stats) }
-            wrappedDAO.storeStats(rows)
+            wrappedStatsDAO.storeStats(rows)
             logger.info("Stored Wrapped stats for {} contacts for {}", rows.size, year)
         } catch (e: Exception) {
             logger.error("Failed to store Wrapped stats for {}", year, e)

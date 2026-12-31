@@ -20,6 +20,7 @@ import sh.zachwal.button.db.dao.SessionDAO
 import sh.zachwal.button.db.dao.UserDAO
 import sh.zachwal.button.db.dao.UserRoleDAO
 import sh.zachwal.button.db.dao.WrappedDAO
+import sh.zachwal.button.db.dao.WrappedStatsDAO
 import java.time.LocalDate
 import javax.sql.DataSource
 
@@ -61,6 +62,9 @@ class JdbiModule : AbstractModule() {
 
     @Provides
     fun wrappedDao(jdbi: Jdbi): WrappedDAO = jdbi.onDemand()
+
+    @Provides
+    fun wrappedStatsDao(jdbi: Jdbi): WrappedStatsDAO = jdbi.onDemand()
 
     @Provides
     fun contactPressCountDao(jdbi: Jdbi): ContactPressCountDAO = jdbi.onDemand()
