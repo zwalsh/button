@@ -27,14 +27,15 @@ interface WrappedStatsDAO {
               texts_triggered, biggest_party_minute, biggest_party_other_contact_ids,
               texts_answered, fastest_answer_millis, people_pressed_with, buddy_contact_id,
               buddy_shared_minutes, longest_streak_days, longest_session_started_at,
-              longest_session_millis, everyone_presses
+              longest_session_millis, total_time_millis, everyone_presses
             ) values (
               :year, :contactId, :pressCount, :pressRank, :pressPercentile, :uniqueDaysCount,
               :uniqueDaysRank, :uniqueDaysPercentile, :pressDates, :pressDateCounts, :daysByHour,
               :pressesByHour, :busiestMinuteStartedAt, :busiestMinutePresses, :textsTriggered,
               :biggestPartyMinute, :biggestPartyOtherContactIds, :textsAnswered,
               :fastestAnswerMillis, :peoplePressedWith, :buddyContactId, :buddySharedMinutes,
-              :longestStreakDays, :longestSessionStartedAt, :longestSessionMillis, :everyonePresses
+              :longestStreakDays, :longestSessionStartedAt, :longestSessionMillis, :totalTimeMillis,
+              :everyonePresses
             )
             on conflict (year, contact_id) do nothing
         """

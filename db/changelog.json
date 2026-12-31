@@ -114,6 +114,11 @@
       "include": {
         "file": "24_create_wrapped_stats.json"
       }
+    },
+    {
+      "include": {
+        "file": "25_add_wrapped_total_time.json"
+      }
     }
   ]
 }

@@ -1,0 +1,28 @@
+.card-total-time .answer {
+  background: #2457e6;
+  color: white;
+}
+
+.card-total-time .big {
+  --edge: #10297a;
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+.card-total-time .glass {
+  fill: white;
+}
+
+.card-total-time .end {
+  fill: var(--ink);
+}
+
+.card-total-time .end-edge {
+  fill: #10297a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sand {
+    animation: rise .35s calc(.25s + var(--i) * .1s) ease-out backwards;
+  }
+}

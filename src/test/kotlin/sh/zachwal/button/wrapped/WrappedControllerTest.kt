@@ -99,7 +99,7 @@ class WrappedControllerTest {
         assertThat(page).contains("3,000 presses")
         assertThat(page).contains("Your longest session was…")
         assertThat(page).contains("3m 11s")
-        assertThat(page).contains("12 days in a row")
+        assertThat(page).contains("🔥 12 days in a row")
         assertThat(page).contains("Together, we pressed…")
         assertThat(page).contains("4,499,389")
         assertThat(page).contains("times.")

@@ -36,14 +36,10 @@
   background: #ffe9d6;
 }
 
-.tile-weekday {
-  --tile-edge: #c9661a;
-  background: #ff9a3d;
-}
-
-.tile-time {
-  --tile-edge: #c9a100;
-  background: #ffd21f;
+.tile-total-time {
+  --tile-edge: #10297a;
+  background: #2457e6;
+  color: white;
 }
 
 .tile-peak {
@@ -84,9 +80,12 @@
 }
 
 .share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 9);
   width: calc(var(--u) * 162);
   height: calc(var(--u) * 54);
-  margin-bottom: calc(var(--u) * 10);
   border: none;
   border-radius: 999px;
   background: var(--ink);
@@ -94,4 +93,13 @@
   font: inherit;
   font-size: calc(var(--u) * 19);
   cursor: pointer;
+}
+
+.share svg {
+  width: calc(var(--u) * 21);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

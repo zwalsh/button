@@ -1,0 +1,35 @@
+{
+  "databaseChangeLog": [
+    {
+      "changeSet": {
+        "id": "25_add_wrapped_total_time",
+        "author": "zach",
+        "comment": "Clears the stored years, which are calculated again on their next visit. They have no total time, and their longest sessions allowed gaps of 1 minute instead of 3.",
+        "changes": [
+          {
+            "delete": {
+              "tableName": "wrapped_stats"
+            }
+          },
+          {
+            "addColumn": {
+              "tableName": "wrapped_stats",
+              "columns": [
+                {
+                  "column": {
+                    "name": "total_time_millis",
+                    "type": "bigint",
+                    "remarks": "Time spent pressing. For years before 2027, the length of all sessions added up.",
+                    "constraints": {
+                      "nullable": false
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

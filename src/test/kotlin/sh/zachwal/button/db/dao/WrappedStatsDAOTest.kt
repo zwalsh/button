@@ -59,6 +59,7 @@ class WrappedStatsDAOTest(private val jdbi: Jdbi) {
             buddy = BuddyStats(contactId = 117, sharedMinutes = 118),
             longestStreak = 119,
             longestSession = LongestSessionStats(Instant.parse("2025-11-12T13:14:15.654321Z"), 5_000_000_120),
+            totalTimeMillis = 5_000_000_122,
             everyone = EveryoneStats(presses = 121),
         )
     )

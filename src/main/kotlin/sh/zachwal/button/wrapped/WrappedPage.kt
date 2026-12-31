@@ -46,6 +46,7 @@ private fun cards(wrapped: Wrapped): List<Card> = listOfNotNull(
     peakCard(wrapped),
     biggestDayCard(wrapped),
     sessionCard(wrapped),
+    totalTimeCard(wrapped),
     textsCard(wrapped),
     answeredCard(wrapped),
     peopleCard(wrapped),
@@ -134,7 +135,7 @@ private fun daysCard(wrapped: Wrapped) = Card("days", "You pressed on…") {
         div(classes = "pills") {
             span(classes = "pill") { +"${ordinal(wrapped.stats.uniqueDaysRank)} overall" }
             if (wrapped.stats.longestStreak >= MIN_STREAK_SHOWN) {
-                span(classes = "pill") { +"${wrapped.stats.longestStreak} days in a row" }
+                span(classes = "pill") { +"🔥 ${wrapped.stats.longestStreak} days in a row" }
             }
         }
     }
@@ -308,7 +309,7 @@ private fun biggestDayCard(wrapped: Wrapped) = Card("biggest-day", "Your biggest
     }
 }
 
-/** Null if there was never a second press within a minute of the first, or all were within a second. */
+/** Null if there was never a second press within 3 minutes of the first, or all were within a second. */
 private fun sessionCard(wrapped: Wrapped): Card? {
     val millis = wrapped.stats.longestSession.millis
     if (millis < 1000) return null
@@ -317,6 +318,20 @@ private fun sessionCard(wrapped: Wrapped): Card? {
         bigText(formatDuration(millis), maxSize = 104, maxWidth = 330)
         div(classes = "middle") {
             graphic(stopwatch(millis))
+        }
+    }
+}
+
+/** Null if every session was a single press, or they add up to less than a second. */
+private fun totalTimeCard(wrapped: Wrapped): Card? {
+    val millis = wrapped.stats.totalTimeMillis
+    if (millis < 1000) return null
+    return Card("total-time", "You spent…") {
+        h2 { +"You spent…" }
+        bigText(formatDuration(millis), maxSize = 104, maxWidth = 330)
+        h2 { +"pressing the Button." }
+        div(classes = "middle") {
+            graphic(hourglass())
         }
     }
 }
@@ -332,14 +347,19 @@ private fun everyoneCard(wrapped: Wrapped) = Card("everyone", "Together, we pres
     }
 }
 
+/** An arrow coming out of a box. */
+private const val SHARE_ICON =
+    """<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M8 11H5v10h14V11h-3"/></svg>"""
+
 private fun summaryCard(wrapped: Wrapped) = Card("summary") {
     h2 { +"${wrapped.name}’s ${wrapped.year}" }
     div(classes = "tiles") {
         val presses = pressOrPresses(wrapped.stats.count)
         tile("presses", formatCount(wrapped.stats.count), "$presses · ${ordinal(wrapped.stats.rank)} overall")
         tile("days", "${wrapped.stats.uniqueDaysCount}", if (wrapped.stats.uniqueDaysCount == 1) "day" else "days")
-        tile("weekday", wrapped.favoriteDay.getDisplayName(TextStyle.SHORT, Locale.US), "favorite day")
-        tile("time", formatHour(wrapped.favoriteHour), "favorite time")
+        if (wrapped.stats.totalTimeMillis >= 1000) {
+            tile("total-time", formatDuration(wrapped.stats.totalTimeMillis), "total time")
+        }
         val peak = wrapped.stats.busiestMinute.presses
         val speed = if (peak >= PRESSES_FOR_PER_SECOND) "${formatPerSecond(peak)}/sec" else "$peak/min"
         tile("peak", speed, "peak speed")
@@ -350,9 +370,9 @@ private fun summaryCard(wrapped: Wrapped) = Card("summary") {
     }
     div(classes = "ending") {
         a(href = "/", classes = "disc press") { +"Press" }
-        div {
-            button(classes = "share", type = ButtonType.button) { +"Share" }
-            p { +"button.zachwal.sh" }
+        button(classes = "share", type = ButtonType.button) {
+            unsafe { +SHARE_ICON }
+            +"Share"
         }
     }
 }

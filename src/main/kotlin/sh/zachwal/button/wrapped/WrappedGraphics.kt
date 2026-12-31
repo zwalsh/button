@@ -167,19 +167,20 @@ internal fun twoButtons(): String {
     return svg(338, 370, "Two buttons being pressed together", halos + button("first", 115, 120) + button("second", 223, 252))
 }
 
-/** A stopwatch with a button for a face. The hand points at the seconds of [millis]. */
+/** A stopwatch with a button for a face. Its dial is an hour, and the hand points at the minutes of [millis]. */
 internal fun stopwatch(millis: Long): String {
-    val ticks = (0 until 60).joinToString("") { second ->
-        val angle = second * 2 * PI / 60
-        val start = if (second % 5 == 0) 110 else 122
+    val ticks = (0 until 60).joinToString("") { minute ->
+        val angle = minute * 2 * PI / 60
+        val start = if (minute % 5 == 0) 110 else 122
         val x1 = (start * sin(angle)).svg()
         val y1 = (-start * cos(angle)).svg()
         val x2 = (130 * sin(angle)).svg()
         val y2 = (-130 * cos(angle)).svg()
-        val style = if (second % 5 == 0) "tick five" else "tick"
+        val style = if (minute % 5 == 0) "tick five" else "tick"
         """<line class="$style" x1="$x1" y1="$y1" x2="$x2" y2="$y2"/>"""
     }
-    val degrees = (millis / 1000 % 60) * 6
+    // Between two minutes, it points partway
+    val degrees = (millis / 60_000.0 % 60 * 6).svg()
     // The knobs, then the case, then the face, each with its edge below it
     val knobs = """<rect class="case" x="-17" y="-190" width="34" height="42"/>""" +
         """<rect class="case" x="-40" y="-204" width="80" height="28" rx="12"/>""" +
@@ -189,4 +190,23 @@ internal fun stopwatch(millis: Long): String {
     val hand = """<g class="hand" style="transform: rotate(${degrees}deg)">""" +
         """<line x1="0" y1="26" x2="0" y2="-112"/></g><circle class="pin" r="17"/>"""
     return svg(338, 382, "A stopwatch", """<g transform="translate(169 207)">$knobs$face$ticks$hand</g>""")
+}
+
+/** An hourglass with little buttons for sand, most of them already at the bottom. */
+internal fun hourglass(): String {
+    fun disc(x: Int, y: Int) =
+        """<circle class="edge" cx="$x" cy="${y + 3}" r="14"/><circle class="top" cx="$x" cy="$y" r="14"/>"""
+
+    /** [count] buttons side by side in the middle. */
+    fun row(count: Int, y: Int) = (0 until count).joinToString("") { disc(169 + it * 32 - (count - 1) * 16, y) }
+
+    val glass = """<path class="glass" d="M64 26H274V90C274 150 192 162 192 200S274 250 274 310V374H64V310""" +
+        """C64 250 146 238 146 200S64 150 64 90z"/>"""
+    val top = row(1, 160) + row(2, 131) + row(3, 102)
+    val bottom = (0 until 4).joinToString("") { """<g class="sand" style="--i: $it">${row(6 - it, 349 - it * 28)}</g>""" }
+    val ends = listOf(4, 366).joinToString("") { y ->
+        """<rect class="end-edge" x="40" y="${y + 9}" width="258" height="30" rx="15"/>""" +
+            """<rect class="end" x="40" y="$y" width="258" height="30" rx="15"/>"""
+    }
+    return svg(338, 408, "An hourglass", glass + top + disc(169, 205) + bottom + ends)
 }

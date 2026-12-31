@@ -34,6 +34,8 @@ data class WrappedStats(
     /** In days. */
     val longestStreak: Int,
     val longestSession: LongestSessionStats,
+    /** How long they spent pressing. See [WrappedStatsCalculator] for what counts. */
+    val totalTimeMillis: Long,
     val everyone: EveryoneStats,
 )
 

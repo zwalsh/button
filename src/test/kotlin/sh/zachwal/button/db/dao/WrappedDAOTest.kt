@@ -312,23 +312,23 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
     private fun longestSessionsIn2025() = wrappedDAO.longestSessions(startOf2025, startOf2026)
 
     @Test
-    fun `longestSessions allows gaps of up to a minute`() {
-        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:01:00Z", "2025-06-02T16:02:00Z")
-        press(ann, "2025-06-02T16:03:00.001Z", "2025-06-02T16:03:30Z")
+    fun `longestSessions allows gaps of up to 3 minutes, and adds up every session`() {
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:03:00Z", "2025-06-02T16:06:00Z")
+        press(ann, "2025-06-02T16:09:00.001Z", "2025-06-02T16:09:30.001Z")
 
         assertThat(longestSessionsIn2025())
-            .containsExactly(LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 120_000))
+            .containsExactly(LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 360_000, 390_000))
     }
 
     @Test
     fun `longestSessions finds each contact's own, ignoring others' presses in between`() {
-        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:01:30Z")
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:03:30Z")
         press(bob, "2025-06-02T16:00:45Z", "2025-06-02T16:00:50.500Z")
         press(null, "2025-06-02T16:00:45Z")
 
         assertThat(longestSessionsIn2025()).containsExactly(
-            LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 0),
-            LongestSession(bob, Instant.parse("2025-06-02T16:00:45Z"), 5_500),
+            LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 0, 0),
+            LongestSession(bob, Instant.parse("2025-06-02T16:00:45Z"), 5_500, 5_500),
         )
     }
 
@@ -338,7 +338,7 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:00:10Z")
 
         assertThat(longestSessionsIn2025())
-            .containsExactly(LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 10_000))
+            .containsExactly(LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 10_000, 20_000))
     }
 
     @Test
@@ -347,7 +347,7 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         press(ann, "2026-01-01T04:59:59Z", "2026-01-01T05:00:00Z", "2026-01-01T05:00:40Z")
 
         assertThat(longestSessionsIn2025())
-            .containsExactly(LongestSession(ann, Instant.parse("2025-01-01T05:00:00Z"), 20_000))
+            .containsExactly(LongestSession(ann, Instant.parse("2025-01-01T05:00:00Z"), 20_000, 20_000))
     }
 
     @Test

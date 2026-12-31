@@ -37,6 +37,7 @@ data class WrappedStatsRow(
     val longestStreakDays: Int,
     val longestSessionStartedAt: Instant,
     val longestSessionMillis: Long,
+    val totalTimeMillis: Long,
     val everyonePresses: Int,
 ) {
     fun toStats() = WrappedStats(
@@ -60,6 +61,7 @@ data class WrappedStatsRow(
         buddy = buddyContactId?.let { BuddyStats(it, buddySharedMinutes!!) },
         longestStreak = longestStreakDays,
         longestSession = LongestSessionStats(longestSessionStartedAt, longestSessionMillis),
+        totalTimeMillis = totalTimeMillis,
         everyone = EveryoneStats(everyonePresses),
     )
 
@@ -92,6 +94,7 @@ data class WrappedStatsRow(
                 longestStreakDays = stats.longestStreak,
                 longestSessionStartedAt = stats.longestSession.startedAt,
                 longestSessionMillis = stats.longestSession.millis,
+                totalTimeMillis = stats.totalTimeMillis,
                 everyonePresses = stats.everyone.presses,
             )
         }
