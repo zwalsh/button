@@ -12,9 +12,12 @@ import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
+import sh.zachwal.button.db.dao.WrappedStatsDAO
 import sh.zachwal.button.db.jdbi.WrappedLink
+import sh.zachwal.button.db.jdbi.WrappedStatsRow
 import sh.zachwal.button.random.RandomStringGenerator
 import sh.zachwal.button.sms.ControlledContactMessagingService
+import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
@@ -29,10 +32,12 @@ import kotlin.concurrent.thread
 class WrappedService @Inject constructor(
     private val contactDAO: ContactDAO,
     private val wrappedDAO: WrappedDAO,
+    private val wrappedStatsDAO: WrappedStatsDAO,
     private val controlledContactMessagingService: ControlledContactMessagingService,
     @Named("host")
     private val host: String,
     private val statsCalculator: WrappedStatsCalculator,
+    private val clock: Clock,
 ) {
     private val threadPool = Executors.newFixedThreadPool(
         1,
@@ -47,11 +52,14 @@ class WrappedService @Inject constructor(
     private val randomStringGenerator = RandomStringGenerator()
     private val logger = LoggerFactory.getLogger(WrappedService::class.java)
 
+    /** Keyed by [yearIsOver] too, so numbers from before a year was over aren't used after it is. */
+    private data class StatsKey(val year: Int, val yearIsOver: Boolean)
+
     /** Everyone's stats for a year, by contact id. */
     private val statsCache = CacheBuilder.newBuilder()
         .maximumSize(5)
         .expireAfterWrite(1, TimeUnit.HOURS)
-        .build<Int, Map<Int, WrappedStats>>()
+        .build<StatsKey, Map<Int, WrappedStats>>()
 
     init {
         Runtime.getRuntime().addShutdownHook(
@@ -70,6 +78,8 @@ class WrappedService @Inject constructor(
         LocalDate.of(year + 1, Month.JANUARY, 1)
             .atStartOfDay(easternTime)
             .toInstant()
+
+    private fun yearIsOver(year: Int): Boolean = !clock.instant().isBefore(endOfYearInstant(year))
 
     fun createWrappedLinks(year: Int) {
         val links = wrappedDAO.wrappedLinks()
@@ -132,13 +142,47 @@ class WrappedService @Inject constructor(
         val contact = contactDAO.findContact(wrappedLink.contactId)
             ?: throw NotFoundException("Could not find contact with id $id.")
 
-        val stats = statsCache.get(year) {
-            logger.info("Calculating Wrapped stats for {}", year)
-            statsCalculator.calculate(startOfYearInstant(year), endOfYearInstant(year))
-        }[contact.id]
+        val key = StatsKey(year, yearIsOver(year))
+        val stats = statsCache.get(key) { statsForYear(key) }[contact.id]
             ?: throw NotFoundException("No presses in $year for contact ${contact.id}")
 
         return Wrapped(year, contact.name.trim(), stats, namesByContactId(stats))
+    }
+
+    /**
+     * Reads the year's stats from the database, or calculates them if they aren't there. They're only
+     * stored once the year is over, since they keep changing until then. [key] says whether it was
+     * over before calculating started.
+     */
+    private fun statsForYear(key: StatsKey): Map<Int, WrappedStats> {
+        val stored = wrappedStatsDAO.storedStats(key.year)
+        if (stored.isNotEmpty()) {
+            return stored.associate { it.contactId to it.toStats() }
+        }
+
+        logger.info("Calculating Wrapped stats for {}", key.year)
+        val stats = statsCalculator.calculate(
+            startOfYearInstant(key.year),
+            endOfYearInstant(key.year)
+        )
+        if (key.yearIsOver) {
+            store(key.year, stats)
+        }
+        return stats
+    }
+
+    /** A failure is only logged, since the page can still be shown. */
+    private fun store(year: Int, statsByContactId: Map<Int, WrappedStats>) {
+        if (statsByContactId.isEmpty()) return
+        try {
+            // In the same order every time, so two servers storing at once can't deadlock
+            val rows = statsByContactId.toSortedMap()
+                .map { (contactId, stats) -> WrappedStatsRow.of(year, contactId, stats) }
+            wrappedStatsDAO.storeStats(rows)
+            logger.info("Stored Wrapped stats for {} contacts for {}", rows.size, year)
+        } catch (e: Exception) {
+            logger.error("Failed to store Wrapped stats for {}", year, e)
+        }
     }
 
     /** Looked up for each page, since names can change. */

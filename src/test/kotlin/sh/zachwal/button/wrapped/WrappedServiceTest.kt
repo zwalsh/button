@@ -11,16 +11,22 @@ import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.extension.ExtendWith
 import sh.zachwal.button.db.dao.ContactDAO
 import sh.zachwal.button.db.dao.WrappedDAO
+import sh.zachwal.button.db.dao.WrappedStatsDAO
 import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.WrappedLink
+import sh.zachwal.button.db.jdbi.WrappedStatsRow
 import sh.zachwal.button.db.jdbi.contact
+import java.time.Clock
 import java.time.Instant
 
 @ExtendWith(DatabaseExtension::class)
 class WrappedServiceTest(private val jdbi: Jdbi) {
 
     private val wrappedDao = jdbi.onDemand(WrappedDAO::class.java)
-    private val contact = contact(name = "Zach", phoneNumber = "+18001234567")
+    private val wrappedStatsDao = jdbi.onDemand(WrappedStatsDAO::class.java)
+
+    // Stored stats need a real contact to refer to
+    private val contact = jdbi.onDemand(ContactDAO::class.java).createContact("Zach", "+18001234567")
     private val contactDao: ContactDAO = mockk {
         every { findContact(any()) } returns contact
         every { selectContacts() } returns listOf(contact)
@@ -30,7 +36,15 @@ class WrappedServiceTest(private val jdbi: Jdbi) {
         every { calculate(any(), any()) } returns mapOf(contact.id to stats)
     }
 
-    private fun service() = WrappedService(contactDao, wrappedDao, mockk(), "localhost", calculator)
+    /** Midnight in Eastern time at the end of 2023. */
+    private val endOf2023 = Instant.parse("2024-01-01T05:00:00Z")
+    private var now = Instant.parse("2024-03-01T12:00:00Z")
+    private val clock: Clock = mockk {
+        every { instant() } answers { now }
+    }
+
+    private fun service(statsDao: WrappedStatsDAO = wrappedStatsDao) =
+        WrappedService(contactDao, wrappedDao, statsDao, mockk(), "localhost", calculator, clock)
 
     private fun link(year: Int, id: String = "id") = wrappedDao.insertWrappedLink(WrappedLink(id, year, contact.id))
 
@@ -64,6 +78,89 @@ class WrappedServiceTest(private val jdbi: Jdbi) {
         service.wrapped(2023, "id")
 
         verify(exactly = 1) { calculator.calculate(any(), any()) }
+    }
+
+    private fun stored(year: Int = 2023) = wrappedStatsDao.storedStats(year).map { it.toStats() }
+
+    @Test
+    fun `stores the year once it's over`() {
+        link(2023)
+        now = endOf2023
+
+        service().wrapped(2023, "id")
+
+        assertThat(stored()).containsExactly(stats)
+    }
+
+    @Test
+    fun `doesn't store a year that isn't over`() {
+        link(2023)
+        now = endOf2023.minusMillis(1)
+
+        service().wrapped(2023, "id")
+
+        assertThat(stored()).isEmpty()
+    }
+
+    @Test
+    fun `reads a stored year instead of calculating it`() {
+        link(2023)
+        wrappedStatsDao.storeStats(listOf(WrappedStatsRow.of(2023, contact.id, stats.copy(count = 7))))
+
+        assertThat(service().wrapped(2023, "id").stats).isEqualTo(stats.copy(count = 7))
+        verify(exactly = 0) { calculator.calculate(any(), any()) }
+    }
+
+    @Test
+    fun `calculates and stores a year when only another year is stored`() {
+        link(2023)
+        wrappedStatsDao.storeStats(listOf(WrappedStatsRow.of(2022, contact.id, stats.copy(count = 7))))
+
+        assertThat(service().wrapped(2023, "id").stats).isEqualTo(stats)
+        assertThat(stored()).containsExactly(stats)
+    }
+
+    @Test
+    fun `still shows the page if storing fails`() {
+        link(2023)
+        var triedToStore = false
+        // MockK can't spy on a JDBI proxy
+        val failingDao = object : WrappedStatsDAO by wrappedStatsDao {
+            override fun storeStats(rows: List<WrappedStatsRow>) {
+                triedToStore = true
+                throw RuntimeException("No")
+            }
+        }
+
+        assertThat(service(failingDao).wrapped(2023, "id").stats).isEqualTo(stats)
+        assertThat(triedToStore).isTrue()
+    }
+
+    @Test
+    fun `numbers cached before the year was over are calculated again, then stored`() {
+        link(2023)
+        val service = service()
+        now = endOf2023.minusSeconds(1)
+        service.wrapped(2023, "id")
+        now = endOf2023
+        every { calculator.calculate(any(), any()) } returns mapOf(contact.id to stats.copy(count = 4000))
+
+        assertThat(service.wrapped(2023, "id").stats.count).isEqualTo(4000)
+        assertThat(stored()).containsExactly(stats.copy(count = 4000))
+    }
+
+    @Test
+    fun `doesn't store numbers if the year ended while they were being calculated`() {
+        link(2023)
+        now = endOf2023.minusSeconds(1)
+        every { calculator.calculate(any(), any()) } answers {
+            now = endOf2023.plusSeconds(1)
+            mapOf(contact.id to stats)
+        }
+
+        service().wrapped(2023, "id")
+
+        assertThat(stored()).isEmpty()
     }
 
     @Test

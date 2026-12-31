@@ -39,7 +39,8 @@ class DatabaseExtensionTest {
             "wrapped_link",
             "contact_press_counts",
             "daily_stats",
-            "daily_pressers"
+            "daily_pressers",
+            "wrapped_stats"
         )
     }
 
