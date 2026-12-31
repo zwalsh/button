@@ -4,6 +4,7 @@ import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.HourlyPresses
 import sh.zachwal.button.db.jdbi.PressedTogether
 import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
@@ -27,6 +28,8 @@ class WrappedStatsCalculator @Inject constructor(
 
         val textsAnswered = wrappedDAO.textsAnswered(from, to).associateBy { it.contactId }
         val pressedTogether = wrappedDAO.pressedTogether(from, to).groupBy { it.contactId }
+        val longestSessions = wrappedDAO.longestSessions(from, to).associateBy { it.contactId }
+        val everyone = EveryoneStats(presses = wrappedDAO.totalPresses(from, to))
 
         return hourlyByContact.mapValues { (contactId, hours) ->
             val pressesByDate = sumPresses(hours) { it.date }.toSortedMap()
@@ -56,12 +59,30 @@ class WrappedStatsCalculator @Inject constructor(
                 fastestAnswerMillis = textsAnswered[contactId]?.fastestMillis,
                 peoplePressedWith = others.size,
                 buddy = buddy(others),
+                longestStreak = longestStreak(pressesByDate.keys),
+                longestSession = longestSessions.getValue(contactId).let {
+                    LongestSessionStats(it.startedAt, it.millis)
+                },
+                everyone = everyone,
             )
         }
     }
 
     private fun <K> sumPresses(hours: List<HourlyPresses>, key: (HourlyPresses) -> K): Map<K, Int> =
         hours.groupingBy(key).fold(0) { total, hour -> total + hour.presses }
+
+    /** [dates] must be in order. */
+    private fun longestStreak(dates: Collection<LocalDate>): Int {
+        var longest = 0
+        var current = 0
+        var previous: LocalDate? = null
+        for (date in dates) {
+            current = if (previous?.plusDays(1) == date) current + 1 else 1
+            longest = maxOf(longest, current)
+            previous = date
+        }
+        return longest
+    }
 
     private data class Ranking(val rank: Int, val percentile: Int)
 

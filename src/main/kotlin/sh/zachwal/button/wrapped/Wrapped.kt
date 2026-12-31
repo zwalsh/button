@@ -1,6 +1,7 @@
 package sh.zachwal.button.wrapped
 
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 private const val FIRST_YEAR_OF_TEXTS = 2026
 
@@ -35,4 +36,7 @@ data class Wrapped(
     val favoriteHour: Int = (0..23).maxWith(
         compareBy<Int> { stats.daysByHour[it] }.thenBy { stats.pressesByHour[it] }
     )
+
+    /** The date with the most presses. Ties go to the earlier date. */
+    val biggestDay: LocalDate = stats.pressesByDate.keys.sorted().maxBy { stats.pressesByDate.getValue(it) }
 }

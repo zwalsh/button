@@ -9,6 +9,7 @@ import sh.zachwal.button.db.extension.DatabaseExtension
 import sh.zachwal.button.db.jdbi.BiggestParty
 import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.LongestSession
 import sh.zachwal.button.db.jdbi.PressedTogether
 import sh.zachwal.button.db.jdbi.TextsAnswered
 import sh.zachwal.button.db.jdbi.TextsTriggered
@@ -306,5 +307,63 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
             PressedTogether(ann, bob, sharedMinutes = 1),
             PressedTogether(bob, ann, sharedMinutes = 1),
         )
+    }
+
+    private fun longestSessionsIn2025() = wrappedDAO.longestSessions(startOf2025, startOf2026)
+
+    @Test
+    fun `longestSessions allows gaps of up to a minute`() {
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:01:00Z", "2025-06-02T16:02:00Z")
+        press(ann, "2025-06-02T16:03:00.001Z", "2025-06-02T16:03:30Z")
+
+        assertThat(longestSessionsIn2025())
+            .containsExactly(LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 120_000))
+    }
+
+    @Test
+    fun `longestSessions finds each contact's own, ignoring others' presses in between`() {
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:01:30Z")
+        press(bob, "2025-06-02T16:00:45Z", "2025-06-02T16:00:50.500Z")
+        press(null, "2025-06-02T16:00:45Z")
+
+        assertThat(longestSessionsIn2025()).containsExactly(
+            LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 0),
+            LongestSession(bob, Instant.parse("2025-06-02T16:00:45Z"), 5_500),
+        )
+    }
+
+    @Test
+    fun `longestSessions gives a tie to the earlier session`() {
+        press(ann, "2025-06-03T16:00:00Z", "2025-06-03T16:00:10Z")
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:00:10Z")
+
+        assertThat(longestSessionsIn2025())
+            .containsExactly(LongestSession(ann, Instant.parse("2025-06-02T16:00:00Z"), 10_000))
+    }
+
+    @Test
+    fun `longestSessions only counts presses within the year`() {
+        press(ann, "2025-01-01T04:59:30Z", "2025-01-01T05:00:00Z", "2025-01-01T05:00:20Z")
+        press(ann, "2026-01-01T04:59:59Z", "2026-01-01T05:00:00Z", "2026-01-01T05:00:40Z")
+
+        assertThat(longestSessionsIn2025())
+            .containsExactly(LongestSession(ann, Instant.parse("2025-01-01T05:00:00Z"), 20_000))
+    }
+
+    @Test
+    fun `totalPresses counts everyone's presses, signed out too`() {
+        press(ann, "2025-06-02T16:00:00Z", "2025-06-02T16:00:00Z")
+        press(bob, "2025-06-02T16:00:00Z")
+        press(null, "2025-06-02T16:00:00Z")
+
+        assertThat(wrappedDAO.totalPresses(startOf2025, startOf2026)).isEqualTo(4)
+    }
+
+    @Test
+    fun `totalPresses includes the start time but not the end time`() {
+        press(null, "2025-01-01T04:59:59.999Z", "2025-01-01T05:00:00Z")
+        press(null, "2026-01-01T04:59:59.999Z", "2026-01-01T05:00:00Z")
+
+        assertThat(wrappedDAO.totalPresses(startOf2025, startOf2026)).isEqualTo(2)
     }
 }

@@ -79,19 +79,74 @@ class WrappedControllerTest {
         }
     }
 
-    @Test
-    fun `the top percent is only shown for the top half`() {
-        val stats = wrappedStats()
-        every { service.wrapped(2023, "half") } returns Wrapped(2023, "Al", stats.copy(percentile = 50))
-        every { service.wrapped(2023, "rest") } returns Wrapped(2023, "Bo", stats.copy(percentile = 51))
-
+    private fun page(stats: WrappedStats): String {
+        every { service.wrapped(2023, "id") } returns Wrapped(2023, "Al", stats)
+        var page = ""
         withContactTestApp {
             routing { with(controller) { wrappedRoute() } }
 
-            assertThat(client.get("/wrapped/2023/half").bodyAsText()).contains("top 50%")
-            val rest = client.get("/wrapped/2023/rest").bodyAsText()
-            assertThat(rest).doesNotContain("top 51%")
-            assertThat(rest).contains("2nd overall")
+            page = client.get("/wrapped/2023/id").bodyAsText()
         }
+        return page
+    }
+
+    @Test
+    fun `the page shows the biggest day, longest session, streak and everyone's total`() {
+        val page = page(wrappedStats().copy(longestStreak = 12))
+
+        assertThat(page).contains("Your biggest day was…")
+        assertThat(page).contains("December 10")
+        assertThat(page).contains("3,000 presses")
+        assertThat(page).contains("Your longest session was…")
+        assertThat(page).contains("3m 11s")
+        assertThat(page).contains("12 days in a row")
+        assertThat(page).contains("Together, we pressed…")
+        assertThat(page).contains("4,499,389")
+        assertThat(page).contains("times.")
+    }
+
+    @Test
+    fun `short streaks and sessions under a second are left out`() {
+        val stats = wrappedStats()
+        val page = page(
+            stats.copy(longestStreak = 2, longestSession = stats.longestSession.copy(millis = 999))
+        )
+
+        assertThat(page).doesNotContain("in a row")
+        assertThat(page).doesNotContain("Your longest session was…")
+    }
+
+    @Test
+    fun `a streak of 3 days and a session of a second are shown`() {
+        val stats = wrappedStats()
+        val page = page(
+            stats.copy(longestStreak = 3, longestSession = stats.longestSession.copy(millis = 1000))
+        )
+
+        assertThat(page).contains("3 days in a row")
+        assertThat(page).contains("Your longest session was…")
+    }
+
+    @Test
+    fun `single presses are singular`() {
+        val page = page(
+            wrappedStats().copy(
+                pressesByDate = mapOf(LocalDate.of(2023, 9, 30) to 1),
+                everyone = EveryoneStats(presses = 1),
+            )
+        )
+
+        assertThat(page).contains("September 30")
+        assertThat(page).contains(">1 press<")
+        assertThat(page).contains(">time.<")
+    }
+
+    @Test
+    fun `the top percent is only shown for the top half`() {
+        assertThat(page(wrappedStats().copy(percentile = 50))).contains("top 50%")
+
+        val rest = page(wrappedStats().copy(percentile = 51))
+        assertThat(rest).doesNotContain("top 51%")
+        assertThat(rest).contains("2nd overall")
     }
 }

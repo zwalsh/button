@@ -2,6 +2,7 @@ package sh.zachwal.button.wrapped
 
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -42,6 +43,21 @@ internal fun formatAnswerTime(millis: Long): String {
         seconds == 1L -> "1 second"
         seconds < 60 -> "$seconds seconds"
         else -> "${seconds / 60}m ${seconds % 60}s"
+    }
+}
+
+private val monthAndDay = DateTimeFormatter.ofPattern("MMMM d", Locale.US)
+
+/** Such as "August 9". */
+internal fun formatMonthAndDay(date: LocalDate): String = date.format(monthAndDay)
+
+/** Such as "45s", "3m 11s" or "1h 2m". Partial seconds are dropped. */
+internal fun formatDuration(millis: Long): String {
+    val seconds = millis / 1000
+    return when {
+        seconds < 60 -> "${seconds}s"
+        seconds < 3600 -> "${seconds / 60}m ${seconds % 60}s"
+        else -> "${seconds / 3600}h ${seconds / 60 % 60}m"
     }
 }
 

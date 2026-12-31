@@ -166,3 +166,27 @@ internal fun twoButtons(): String {
     val halos = """<circle class="halo" cx="115" cy="120" r="132"/><circle class="halo" cx="223" cy="252" r="132"/>"""
     return svg(338, 370, "Two buttons being pressed together", halos + button("first", 115, 120) + button("second", 223, 252))
 }
+
+/** A stopwatch with a button for a face. The hand points at the seconds of [millis]. */
+internal fun stopwatch(millis: Long): String {
+    val ticks = (0 until 60).joinToString("") { second ->
+        val angle = second * 2 * PI / 60
+        val start = if (second % 5 == 0) 110 else 122
+        val x1 = (start * sin(angle)).svg()
+        val y1 = (-start * cos(angle)).svg()
+        val x2 = (130 * sin(angle)).svg()
+        val y2 = (-130 * cos(angle)).svg()
+        val style = if (second % 5 == 0) "tick five" else "tick"
+        """<line class="$style" x1="$x1" y1="$y1" x2="$x2" y2="$y2"/>"""
+    }
+    val degrees = (millis / 1000 % 60) * 6
+    // The knobs, then the case, then the face, each with its edge below it
+    val knobs = """<rect class="case" x="-17" y="-190" width="34" height="42"/>""" +
+        """<rect class="case" x="-40" y="-204" width="80" height="28" rx="12"/>""" +
+        """<g transform="rotate(45)"><rect class="case" x="-15" y="-180" width="30" height="36" rx="8"/></g>"""
+    val face = """<circle class="case-edge" cy="11" r="158"/><circle class="case" r="158"/>""" +
+        """<circle class="edge" cy="7" r="142"/><circle class="top" r="140"/>"""
+    val hand = """<g class="hand" style="transform: rotate(${degrees}deg)">""" +
+        """<line x1="0" y1="26" x2="0" y2="-112"/></g><circle class="pin" r="17"/>"""
+    return svg(338, 382, "A stopwatch", """<g transform="translate(169 207)">$knobs$face$ticks$hand</g>""")
+}

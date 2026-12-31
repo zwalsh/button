@@ -80,6 +80,32 @@ class WrappedTest {
     }
 
     @Test
+    fun `biggest day is the date with the most presses`() {
+        val wrapped = wrapped(pressesByDate = mapOf(monday to 1, wednesday to 3, wednesday.plusDays(1) to 2))
+
+        assertThat(wrapped.biggestDay).isEqualTo(wednesday)
+    }
+
+    @Test
+    fun `dates tied on presses go to the earlier one`() {
+        val wrapped = wrapped(pressesByDate = mapOf(wednesday to 2, monday to 2))
+
+        assertThat(wrapped.biggestDay).isEqualTo(monday)
+    }
+
+    @Test
+    fun `formats dates`() {
+        assertThat(formatMonthAndDay(LocalDate.of(2026, 8, 9))).isEqualTo("August 9")
+        assertThat(formatMonthAndDay(LocalDate.of(2026, 9, 30))).isEqualTo("September 30")
+    }
+
+    @Test
+    fun `formats durations`() {
+        assertThat(listOf(1_000L, 45_999, 60_000, 191_000, 3_599_000, 3_720_000).map { formatDuration(it) })
+            .containsExactly("1s", "45s", "1m 0s", "3m 11s", "59m 59s", "1h 2m").inOrder()
+    }
+
+    @Test
     fun `formats hours`() {
         assertThat(listOf(0, 1, 11, 12, 13, 23).map { formatHour(it) })
             .containsExactly("12AM", "1AM", "11AM", "12PM", "1PM", "11PM").inOrder()
