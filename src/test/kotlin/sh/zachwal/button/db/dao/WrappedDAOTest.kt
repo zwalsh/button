@@ -6,7 +6,10 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import sh.zachwal.button.db.extension.DatabaseExtension
+import sh.zachwal.button.db.jdbi.BiggestParty
+import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.TextsTriggered
 import java.time.Instant
 import java.time.LocalDate
 
@@ -21,6 +24,7 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
     private lateinit var pressDAO: PressDAO
     private var ann = 0
     private var bob = 0
+    private var cat = 0
 
     @BeforeEach
     fun setUp() {
@@ -29,6 +33,7 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         val contactDAO = jdbi.onDemand(ContactDAO::class.java)
         ann = contactDAO.createContact("Ann", "+15550001").id
         bob = contactDAO.createContact("Bob", "+15550002").id
+        cat = contactDAO.createContact("Cat", "+15550003").id
     }
 
     private fun press(contactId: Int?, vararg times: String) =
@@ -74,5 +79,124 @@ class WrappedDAOTest(private val jdbi: Jdbi) {
         press(null, "2025-06-02T16:00:00Z")
 
         assertThat(hourlyPressesIn2025()).isEmpty()
+    }
+
+    private val noon = Instant.parse("2025-06-02T16:00:00Z")
+
+    private fun pressAt(contactId: Int?, vararg secondsAfterNoon: Long) =
+        secondsAfterNoon.forEach { pressDAO.createPressAtTime("", contactId, noon.plusSeconds(it)) }
+
+    private fun busiestMinutesIn2025() = wrappedDAO.busiestMinutes(startOf2025, startOf2026)
+
+    @Test
+    fun `busiestMinutes can cross a clock minute but is under 60 seconds`() {
+        pressAt(ann, 0, 50, 100, 109, 110)
+
+        assertThat(busiestMinutesIn2025()).containsExactly(BusiestMinute(ann, noon.plusSeconds(50), 3))
+    }
+
+    @Test
+    fun `busiestMinutes takes the earliest of tied minutes, and each contact's own presses`() {
+        pressAt(ann, 0, 1, 600, 601)
+        pressAt(bob, 2)
+        pressAt(null, 0, 0, 0)
+
+        assertThat(busiestMinutesIn2025())
+            .containsExactly(BusiestMinute(ann, noon, 2), BusiestMinute(bob, noon.plusSeconds(2), 1))
+    }
+
+    @Test
+    fun `busiestMinutes only counts presses in the year`() {
+        press(ann, "2025-01-01T04:59:59Z", "2025-01-01T05:00:00Z")
+        press(ann, "2026-01-01T04:59:59Z", "2026-01-01T05:00:00Z")
+
+        assertThat(busiestMinutesIn2025()).containsExactly(BusiestMinute(ann, startOf2025, 1))
+    }
+
+    private fun notification(triggeredBy: Int?, sentAt: Instant, vararg recipients: Int) =
+        jdbi.useHandle<Exception> { handle ->
+            val id = handle.createQuery(
+                "insert into notification (sent_date, triggered_by_contact_id) values (:at, :by) returning id"
+            ).bind("at", sentAt).bind("by", triggeredBy).mapTo(Int::class.java).one()
+            recipients.forEachIndexed { i, contactId ->
+                handle.execute(
+                    "insert into sent_message (twilio_id, sent_date, contact_id, notification_id) values (?, ?, ?, ?)",
+                    "$id-$i",
+                    sentAt,
+                    contactId,
+                    id
+                )
+            }
+        }
+
+    private fun textsTriggeredIn2025() = wrappedDAO.textsTriggered(startOf2025, startOf2026)
+
+    @Test
+    fun `textsTriggered leaves out your own text and duplicates`() {
+        notification(ann, noon, ann, bob, bob, cat)
+        notification(ann, noon.plusSeconds(3600), bob)
+
+        assertThat(textsTriggeredIn2025()).containsExactly(TextsTriggered(ann, 3))
+    }
+
+    @Test
+    fun `textsTriggered leaves out people who texted nobody else, and unknown triggers`() {
+        notification(ann, noon, ann)
+        notification(bob, noon)
+        notification(null, noon, cat)
+
+        assertThat(textsTriggeredIn2025()).isEmpty()
+    }
+
+    @Test
+    fun `textsTriggered only counts notifications sent in the year`() {
+        notification(ann, startOf2025.minusSeconds(1), bob)
+        notification(ann, startOf2025, bob)
+        notification(ann, startOf2026, bob)
+
+        assertThat(textsTriggeredIn2025()).containsExactly(TextsTriggered(ann, 1))
+    }
+
+    private fun biggestPartiesIn2025() = wrappedDAO.biggestParties(startOf2025, startOf2026)
+
+    @Test
+    fun `biggestParties is the earliest clock minute with the most other contacts`() {
+        pressAt(ann, 0, 600, 1200)
+        pressAt(bob, 0, 659, 1200)
+        pressAt(cat, 601, 1200)
+
+        val later = noon.plusSeconds(600)
+        assertThat(biggestPartiesIn2025()).containsExactly(
+            BiggestParty(ann, later, listOf(bob, cat)),
+            BiggestParty(bob, later, listOf(ann, cat)),
+            BiggestParty(cat, later, listOf(ann, bob)),
+        )
+    }
+
+    @Test
+    fun `biggestParties counts each person once and not signed-out presses`() {
+        pressAt(ann, 0, 1, 2)
+        pressAt(bob, 3, 4)
+        pressAt(null, 5)
+
+        assertThat(biggestPartiesIn2025())
+            .containsExactly(BiggestParty(ann, noon, listOf(bob)), BiggestParty(bob, noon, listOf(ann)))
+    }
+
+    @Test
+    fun `biggestParties leaves out anyone who always pressed alone`() {
+        pressAt(ann, 0)
+        pressAt(bob, 60)
+        pressAt(null, 0)
+
+        assertThat(biggestPartiesIn2025()).isEmpty()
+    }
+
+    @Test
+    fun `biggestParties only counts presses in the year`() {
+        press(ann, "2025-01-01T04:59:00Z", "2026-01-01T05:00:00Z")
+        press(bob, "2025-01-01T04:59:00Z", "2026-01-01T05:00:00Z")
+
+        assertThat(biggestPartiesIn2025()).isEmpty()
     }
 }

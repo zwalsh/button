@@ -1,5 +1,6 @@
 package sh.zachwal.button.wrapped
 
+import java.time.Instant
 import java.time.LocalDate
 
 /** One contact's numbers for a year. */
@@ -18,4 +19,14 @@ data class WrappedStats(
     val daysByHour: List<Int>,
     /** Presses in each of the 24 hours over the whole year, midnight first. */
     val pressesByHour: List<Int>,
+    val busiestMinute: BusiestMinuteStats,
+    /** Texts sent to other people because of this contact's presses. */
+    val textsTriggered: Int,
+    /** Null if they never pressed in the same minute as anyone else. */
+    val biggestParty: BiggestPartyStats?,
 )
+
+data class BusiestMinuteStats(val startedAt: Instant, val presses: Int)
+
+/** Other people are kept by contact id, since names can change. */
+data class BiggestPartyStats(val minute: Instant, val otherContactIds: List<Int>)

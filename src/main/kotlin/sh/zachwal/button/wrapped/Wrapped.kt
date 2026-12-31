@@ -2,12 +2,19 @@ package sh.zachwal.button.wrapped
 
 import java.time.DayOfWeek
 
+private const val FIRST_YEAR_OF_TEXTS = 2026
+
 /** Everything the Wrapped page shows. */
 data class Wrapped(
     val year: Int,
     val name: String,
     val stats: WrappedStats,
+    /** Names of the other people in [stats], leaving out contacts who no longer exist. */
+    val namesByContactId: Map<Int, String> = emptyMap(),
 ) {
+    /** Null when it isn't shown: before 2026 we don't know who set off most texts. */
+    val textsTriggered: Int? = stats.textsTriggered.takeIf { year >= FIRST_YEAR_OF_TEXTS && it > 0 }
+
     /** On how many dates they pressed on each day of the week. */
     val daysByWeekday: Map<DayOfWeek, Int> =
         DayOfWeek.entries.associateWith { day -> stats.pressesByDate.keys.count { it.dayOfWeek == day } }

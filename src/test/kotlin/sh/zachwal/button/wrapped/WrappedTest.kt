@@ -3,6 +3,7 @@ package sh.zachwal.button.wrapped
 import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
 
 class WrappedTest {
@@ -94,5 +95,29 @@ class WrappedTest {
     fun `text only shrinks when it wouldn't fit`() {
         assertThat(fitSize("170", maxSize = 90, maxWidth = 270)).isEqualTo(90)
         assertThat(fitSize("2,222,222", maxSize = 90, maxWidth = 270)).isLessThan(60)
+    }
+
+    @Test
+    fun `texts triggered are only shown from 2026, and when there were some`() {
+        val stats = wrappedStats().copy(textsTriggered = 3)
+
+        assertThat(Wrapped(2026, "Ann", stats).textsTriggered).isEqualTo(3)
+        assertThat(Wrapped(2025, "Ann", stats).textsTriggered).isNull()
+        assertThat(Wrapped(2026, "Ann", stats.copy(textsTriggered = 0)).textsTriggered).isNull()
+    }
+
+    @Test
+    fun `formats dates and times in Eastern`() {
+        // Still the 4th of July in New York
+        val instant = Instant.parse("2026-07-05T01:41:00Z")
+
+        assertThat(formatDate(instant)).isEqualTo("Sat, Jul 4")
+        assertThat(formatDateTime(instant)).isEqualTo("Sat, Jul 4 · 9:41PM")
+        assertThat(formatDateTime(Instant.parse("2026-03-18T16:05:00Z"))).isEqualTo("Wed, Mar 18 · 12:05PM")
+    }
+
+    @Test
+    fun `formats presses per second to one decimal`() {
+        assertThat(listOf(60, 63, 384).map { formatPerSecond(it) }).containsExactly("1.0", "1.1", "6.4").inOrder()
     }
 }

@@ -5,7 +5,10 @@ import io.mockk.every
 import io.mockk.mockk
 import org.junit.jupiter.api.Test
 import sh.zachwal.button.db.dao.WrappedDAO
+import sh.zachwal.button.db.jdbi.BiggestParty
+import sh.zachwal.button.db.jdbi.BusiestMinute
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.TextsTriggered
 import java.time.Instant
 import java.time.LocalDate
 
@@ -16,7 +19,14 @@ class WrappedStatsCalculatorTest {
     private val to = Instant.parse("2026-01-01T05:00:00Z")
 
     private fun calculate(vararg hourlyPresses: HourlyPresses): Map<Int, WrappedStats> {
-        val wrappedDAO: WrappedDAO = mockk { every { hourlyPresses(from, to) } returns hourlyPresses.toList() }
+        val wrappedDAO: WrappedDAO = mockk {
+            every { hourlyPresses(from, to) } returns hourlyPresses.toList()
+            // Everyone who pressed has a busiest minute
+            every { busiestMinutes(from, to) } returns
+                hourlyPresses.map { it.contactId }.distinct().map { BusiestMinute(it, from, 1) }
+            every { textsTriggered(from, to) } returns emptyList()
+            every { biggestParties(from, to) } returns emptyList()
+        }
         return WrappedStatsCalculator(wrappedDAO).calculate(from, to)
     }
 
@@ -91,5 +101,26 @@ class WrappedStatsCalculatorTest {
         ).getValue(1)
 
         assertThat(Wrapped(2025, "Ann", stats).favoriteHour).isEqualTo(9)
+    }
+
+    @Test
+    fun `gives each contact their own busiest minute, texts and party`() {
+        val noon = Instant.parse("2025-06-02T16:00:00Z")
+        val wrappedDAO: WrappedDAO = mockk {
+            every { hourlyPresses(from, to) } returns
+                listOf(HourlyPresses(1, monday, 12, 9), HourlyPresses(2, monday, 12, 1))
+            every { busiestMinutes(from, to) } returns listOf(BusiestMinute(1, noon, 9), BusiestMinute(2, noon, 1))
+            every { textsTriggered(from, to) } returns listOf(TextsTriggered(1, 40))
+            every { biggestParties(from, to) } returns listOf(BiggestParty(1, noon, listOf(2, 3)))
+        }
+
+        val stats = WrappedStatsCalculator(wrappedDAO).calculate(from, to)
+
+        assertThat(stats.getValue(1).busiestMinute).isEqualTo(BusiestMinuteStats(noon, 9))
+        assertThat(stats.getValue(1).textsTriggered).isEqualTo(40)
+        assertThat(stats.getValue(1).biggestParty).isEqualTo(BiggestPartyStats(noon, listOf(2, 3)))
+        assertThat(stats.getValue(2).busiestMinute).isEqualTo(BusiestMinuteStats(noon, 1))
+        assertThat(stats.getValue(2).textsTriggered).isEqualTo(0)
+        assertThat(stats.getValue(2).biggestParty).isNull()
     }
 }

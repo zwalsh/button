@@ -20,6 +20,9 @@ class WrappedStatsCalculator @Inject constructor(
         val uniqueDays = hourlyByContact.mapValues { (_, hours) -> hours.distinctBy { it.date }.size }
         val countRankings = rankContacts(counts)
         val uniqueDaysRankings = rankContacts(uniqueDays)
+        val busiestMinutes = wrappedDAO.busiestMinutes(from, to).associateBy { it.contactId }
+        val textsTriggered = wrappedDAO.textsTriggered(from, to).associateBy { it.contactId }
+        val biggestParties = wrappedDAO.biggestParties(from, to).associateBy { it.contactId }
 
         return hourlyByContact.mapValues { (contactId, hours) ->
             val pressesByDate = sumPresses(hours) { it.date }.toSortedMap()
@@ -37,6 +40,13 @@ class WrappedStatsCalculator @Inject constructor(
                 pressesByDate = pressesByDate,
                 daysByHour = (0..23).map { daysByHour[it] ?: 0 },
                 pressesByHour = (0..23).map { pressesByHour[it] ?: 0 },
+                busiestMinute = busiestMinutes.getValue(contactId).let {
+                    BusiestMinuteStats(it.startedAt, it.presses)
+                },
+                textsTriggered = textsTriggered[contactId]?.texts ?: 0,
+                biggestParty = biggestParties[contactId]?.let {
+                    BiggestPartyStats(it.minute, it.otherContactIds)
+                },
             )
         }
     }
