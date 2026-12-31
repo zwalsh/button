@@ -61,23 +61,6 @@ npm --prefix frontend test            # Run tests
 - `Jenkinsfile` - CI/CD pipeline configuration
 - `button.service`, `testbutton.service` - Systemd service units
 
-## Previewing on a Phone over Tailscale
-
-On the WSL dev machine, Tailscale runs on Windows, not in WSL (`tailscale` isn't running there). WSL's localhost is reachable from Windows, so Windows can forward to the server:
-
-1. Start the server on `127.0.0.1:8080` (`-P:ktor.deployment.host=127.0.0.1`) with `HOST=<machine>.<tailnet>.ts.net` and `WS_PROTOCOL=ws`, so the page's WebSocket connects through Tailscale. Use a local database and leave out the Twilio settings: pressing can text real people.
-2. Forward to it. This stays on until it's turned off, so check `serve status` first; it also shows the URL to open.
-
-```bash
-TS="/mnt/c/Program Files/Tailscale/tailscale.exe"
-"$TS" serve status
-"$TS" serve --bg --http=80 http://127.0.0.1:8080
-curl.exe -s -o NUL -w '%{http_code}' http://<machine>.<tailnet>.ts.net/   # check from Windows; WSL can't resolve the name
-"$TS" serve --http=80 off                                                # when finished
-```
-
-Use `serve` (tailnet only), never `funnel` (public). For a second build side by side, use port 8081 for both.
-
 ## Deployment & CI/CD
 
 - **CI**: Jenkinsfile runs build, lint, and test, then sets a GitHub commit status (`continuous-integration/jenkins`)
