@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.html.html
 import kotlinx.html.stream.createHTML
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.time.Instant
 
 class WrappedPageTest {
@@ -47,6 +48,17 @@ class WrappedPageTest {
         val cards = Regex("wrapped-card card-([a-z-]+)").findAll(page()).map { it.groupValues[1] }.toList()
 
         assertThat(cards).containsAtLeast("time", "peak", "texts", "party", "summary").inOrder()
+    }
+
+    @Test
+    fun `every card has a stylesheet, and the page links to it`() {
+        val page = page()
+        val cards = Regex("wrapped-card card-([a-z-]+)").findAll(page).map { "card-${it.groupValues[1]}" }.toList()
+
+        (cards + "base").forEach {
+            assertThat(page).contains("/static/src/css/wrapped/$it.css")
+            assertThat(File("frontend/src/main/css/wrapped/$it.css").exists()).isTrue()
+        }
     }
 
     @Test

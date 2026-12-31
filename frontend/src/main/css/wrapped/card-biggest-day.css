@@ -1,0 +1,54 @@
+.card-biggest-day .answer {
+  background: var(--red);
+  color: white;
+}
+
+.card-biggest-day .unit {
+  align-self: flex-start;
+}
+
+.card-biggest-day .answer > .big {
+  --edge: var(--red-edge);
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+/* A tear-off calendar page, with more pages under it */
+.calendar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 288);
+  height: calc(var(--u) * 312);
+  padding-top: calc(var(--u) * 64);
+  box-sizing: border-box;
+  border-radius: calc(var(--u) * 34);
+  background: linear-gradient(var(--ink) calc(var(--u) * 72), white 0);
+  box-shadow: 0 calc(var(--u) * 7) 0 #e9c9c4, 0 calc(var(--u) * 14) 0 white, 0 calc(var(--u) * 21) 0 #e9c9c4,
+    0 calc(var(--u) * 28) 0 var(--red-edge), 0 calc(var(--u) * 40) calc(var(--u) * 30) rgba(0, 0, 0, .3);
+}
+
+/* The rings */
+.calendar::before,
+.calendar::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * -20);
+  left: calc(var(--u) * 58);
+  width: calc(var(--u) * 26);
+  height: calc(var(--u) * 58);
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 calc(var(--u) * 6) 0 #e9c9c4;
+}
+
+.calendar::after {
+  left: auto;
+  right: calc(var(--u) * 58);
+}
+
+.calendar .big {
+  --edge: var(--red-edge);
+  color: var(--red);
+}

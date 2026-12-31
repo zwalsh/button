@@ -1,0 +1,35 @@
+.card-days .answer {
+  background: #ffe9d6;
+}
+
+.card-days .big {
+  --edge: var(--red-edge);
+  align-self: flex-start;
+  color: var(--red);
+}
+
+.card-days .graphic text {
+  font-size: 13px;
+}
+
+.card-days .empty {
+  fill: var(--ink);
+  opacity: .35;
+}
+
+/* Smaller than on other cards, so the rank and the longest streak always fit on one row */
+.card-days .pills {
+  gap: calc(var(--u) * 10);
+}
+
+.card-days .pill {
+  padding: calc(var(--u) * 8) calc(var(--u) * 12);
+  font-size: calc(var(--u) * 16);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-days g {
+    animation: rise .35s calc(.25s + var(--i) * .06s) ease-out backwards;
+  }
+}

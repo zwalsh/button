@@ -29,7 +29,7 @@ private const val MIN_STREAK_SHOWN = 3
 /**
  * One full-screen card. Cards with a [question] start as a button that reveals the answer.
  *
- * [name] sets the CSS class, such as "card-days", which picks the revealed card's color.
+ * [name] sets the CSS class, such as "card-days", and its stylesheet, css/wrapped/card-days.css.
  */
 private class Card(
     val name: String,
@@ -56,13 +56,17 @@ private fun cards(wrapped: Wrapped): List<Card> = listOfNotNull(
 )
 
 fun HTML.wrappedPage(wrapped: Wrapped) {
+    val cards = cards(wrapped)
     attributes["lang"] = "en"
     head {
         title {
             +"${wrapped.name}'s ${wrapped.year} Wrapped"
         }
         headSetup()
-        link(href = "/static/src/css/wrapped.css", rel = "stylesheet")
+        link(href = "/static/src/css/wrapped/base.css", rel = "stylesheet")
+        cards.forEach {
+            link(href = "/static/src/css/wrapped/card-${it.name}.css", rel = "stylesheet")
+        }
         script {
             type = "module"
             src = "/static/src/js/wrapped.js"
@@ -70,7 +74,6 @@ fun HTML.wrappedPage(wrapped: Wrapped) {
     }
     body {
         main {
-            val cards = cards(wrapped)
             cards.forEachIndexed { i, card ->
                 section(classes = "wrapped-card card-${card.name}") {
                     card.question?.let { question ->
@@ -323,7 +326,7 @@ private fun everyoneCard(wrapped: Wrapped) = Card("everyone", "Together, we pres
     h2 { +"Together, we pressed…" }
     bigText(formatCount(presses), maxSize = 96, maxWidth = 330)
     h2 { +if (presses == 1) "time." else "times." }
-    // A field of little buttons, drawn by wrapped.css
+    // A field of little buttons, drawn by card-everyone.css
     div(classes = "crowd") {
         attributes["aria-hidden"] = "true"
     }

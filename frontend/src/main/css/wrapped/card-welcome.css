@@ -1,0 +1,10 @@
+.card-welcome .disc {
+  position: absolute;
+  bottom: calc(var(--u) * -10);
+  width: calc(var(--u) * 540);
+  height: calc(var(--u) * 540);
+}
+
+.card-welcome .swipe {
+  color: white;
+}

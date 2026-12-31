@@ -8,8 +8,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-// SVGs for the Wrapped page. Colors come from the classes in wrapped.css. They only hold numbers and
-// fixed text, so nothing needs escaping.
+// SVGs for the Wrapped page. Colors come from the classes in css/wrapped/. They only hold numbers
+// and fixed text, so nothing needs escaping.
 
 private fun svg(width: Int, height: Int, label: String, content: String) =
     """<svg viewBox="0 0 $width $height" role="img" aria-label="$label">$content</svg>"""

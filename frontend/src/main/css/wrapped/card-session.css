@@ -1,0 +1,45 @@
+.card-session .answer {
+  background: #b7ee3b;
+}
+
+.card-session .answer > .big {
+  --edge: #7fae14;
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+.card-session .case {
+  fill: var(--ink);
+}
+
+.card-session .case-edge {
+  fill: #5d7f0f;
+}
+
+.tick {
+  stroke: white;
+  stroke-width: 3px;
+  stroke-linecap: round;
+  opacity: .7;
+}
+
+.tick.five {
+  stroke-width: 7px;
+  opacity: 1;
+}
+
+.hand line {
+  stroke: white;
+  stroke-width: 12px;
+  stroke-linecap: round;
+}
+
+.card-session .pin {
+  fill: white;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hand {
+    animation: sweep .9s .3s cubic-bezier(.3, .7, .3, 1) backwards;
+  }
+}

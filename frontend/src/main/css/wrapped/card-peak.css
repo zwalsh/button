@@ -1,0 +1,41 @@
+.card-peak .answer {
+  background: #111;
+  color: white;
+}
+
+/* Rings above the disc, like it's been bouncing */
+.rings {
+  position: relative;
+  margin-top: calc(var(--u) * 112);
+}
+
+.ring {
+  position: absolute;
+  top: calc(var(--u) * var(--i) * -30);
+  left: 0;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: calc(var(--u) * 7) solid var(--red);
+  border-radius: 50%;
+  opacity: calc(.62 - var(--i) * .12);
+}
+
+.rings .disc {
+  position: relative;
+  flex-direction: column;
+}
+
+.rings .unit {
+  max-width: calc(var(--u) * 210);
+  padding-top: calc(var(--u) * 10);
+  font-size: calc(var(--u) * 27);
+  line-height: 1.2;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ring {
+    animation: appear .3s calc(.3s + var(--i) * .12s) backwards;
+  }
+}
