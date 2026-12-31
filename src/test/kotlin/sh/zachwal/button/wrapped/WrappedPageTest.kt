@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.html.html
 import kotlinx.html.stream.createHTML
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.time.Instant
 
 class WrappedPageTest {
@@ -14,12 +15,14 @@ class WrappedPageTest {
         year: Int = 2026,
         presses: Int = 384,
         texts: Int = 1232,
+        totalTimeMillis: Long = 18_305_000,
         others: List<Int> = listOf(7, 8),
         names: Map<Int, String> = mapOf(7 to "Otis", 8 to "Bea"),
     ): String {
         val stats = wrappedStats().copy(
             busiestMinute = BusiestMinuteStats(instant, presses),
             textsTriggered = texts,
+            totalTimeMillis = totalTimeMillis,
             biggestParty = others.takeIf { it.isNotEmpty() }?.let { BiggestPartyStats(instant, it) },
         )
         return createHTML(prettyPrint = false).html { wrappedPage(Wrapped(year, "Ann", stats, names)) }
@@ -47,6 +50,17 @@ class WrappedPageTest {
         val cards = Regex("wrapped-card card-([a-z-]+)").findAll(page()).map { it.groupValues[1] }.toList()
 
         assertThat(cards).containsAtLeast("time", "peak", "texts", "party", "summary").inOrder()
+    }
+
+    @Test
+    fun `every card has a stylesheet, and the page links to it`() {
+        val page = page()
+        val cards = Regex("wrapped-card card-([a-z-]+)").findAll(page).map { "card-${it.groupValues[1]}" }.toList()
+
+        (cards + "base").forEach {
+            assertThat(page).contains("/static/src/css/wrapped/$it.css")
+            assertThat(File("frontend/src/main/css/wrapped/$it.css").exists()).isTrue()
+        }
     }
 
     @Test
@@ -114,6 +128,24 @@ class WrappedPageTest {
 
         assertThat(answer(page, "party")).isNull()
         assertThat(tile(page, "party")).isNull()
+    }
+
+    @Test
+    fun `total time has a card and a tile, unless it's under a second`() {
+        val page = page()
+
+        assertThat(answer(page, "total-time")).isEqualTo("You spent… 5h 5m pressing the Button.")
+        assertThat(tile(page, "total-time")).isEqualTo("5h 5m total time")
+
+        val none = page(totalTimeMillis = 999)
+        assertThat(answer(none, "total-time")).isNull()
+        assertThat(tile(none, "total-time")).isNull()
+    }
+
+    @Test
+    fun `the stopwatch's hand points at the minutes, partway between them`() {
+        assertThat(stopwatch(191_000)).contains("rotate(19.1deg)")
+        assertThat(stopwatch(75 * 60_000)).contains("rotate(90.0deg)")
     }
 
     @Test

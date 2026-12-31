@@ -44,6 +44,7 @@ npm --prefix frontend test            # Run tests
 
 **Frontend**:
 - Static HTML/CSS/JS in `frontend/src/main/` (copied to resources at build time)
+- Wrapped's styles are in `css/wrapped/`: `base.css`, and a `card-<name>.css` for each card in `WrappedPage.kt`
 - WebSocket client in `js/net/socket.js` with auto-reconnection
 - Protocol messages: Kotlin data classes in `presser/protocol/*`, JSON-serialized via Jackson
 

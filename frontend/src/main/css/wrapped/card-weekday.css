@@ -1,0 +1,32 @@
+.card-weekday .answer {
+  background: #ff9a3d;
+}
+
+.card-weekday .big {
+  --edge: #c9661a;
+  align-self: flex-start;
+  margin-top: calc(var(--u) * 18);
+}
+
+.card-weekday .graphic text {
+  font-size: 22px;
+}
+
+.card-weekday .empty {
+  fill: var(--ink);
+  opacity: .25;
+}
+
+.stack:not(.favorite) .top {
+  fill: white;
+}
+
+.stack:not(.favorite) .edge {
+  fill: #dcc3ab;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .coin {
+    animation: rise .35s calc(.25s + var(--i) * .05s) ease-out backwards;
+  }
+}

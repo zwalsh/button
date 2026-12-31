@@ -1,0 +1,105 @@
+.card-summary .face {
+  justify-content: space-between;
+  padding-bottom: calc(var(--u) * 28);
+}
+
+.tiles {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(var(--u) * 17) calc(var(--u) * 14);
+}
+
+.tile {
+  --edge: transparent;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: calc(var(--u) * 92);
+  padding: 0 calc(var(--u) * 12);
+  border-radius: calc(var(--u) * 18);
+  box-shadow: 0 calc(var(--u) * 7) 0 var(--tile-edge);
+  font-size: calc(var(--u) * 15);
+}
+
+.tile-presses {
+  --tile-edge: var(--red-edge);
+  grid-column: 1 / -1;
+  height: calc(var(--u) * 116);
+  background: var(--red);
+  color: white;
+  font-size: calc(var(--u) * 19);
+}
+
+.tile-days {
+  --tile-edge: #d3a987;
+  background: #ffe9d6;
+}
+
+.tile-total-time {
+  --tile-edge: #10297a;
+  background: #2457e6;
+  color: white;
+}
+
+.tile-peak {
+  --tile-edge: #555;
+  background: #111;
+  color: white;
+}
+
+.tile-texts {
+  --tile-edge: #3d8fc2;
+  background: #7ccfff;
+}
+
+.tile-party {
+  --tile-edge: #c2608a;
+  background: #ff9ec4;
+}
+
+/* A small tile alone in the last row, after the wide presses tile, takes the whole row */
+.tile:nth-child(even):last-child {
+  grid-column: 1 / -1;
+}
+
+.ending {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  text-align: center;
+  font-size: calc(var(--u) * 15);
+}
+
+.ending .press {
+  width: calc(var(--u) * 122);
+  height: calc(var(--u) * 122);
+  font-size: calc(var(--u) * 23);
+  box-shadow: 0 calc(var(--u) * 7) 0 var(--edge), 0 calc(var(--u) * 13) calc(var(--u) * 14) rgba(0, 0, 0, .25);
+}
+
+.share {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 9);
+  width: calc(var(--u) * 162);
+  height: calc(var(--u) * 54);
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: white;
+  font: inherit;
+  font-size: calc(var(--u) * 19);
+  cursor: pointer;
+}
+
+.share svg {
+  width: calc(var(--u) * 21);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

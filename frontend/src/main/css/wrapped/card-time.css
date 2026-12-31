@@ -1,0 +1,42 @@
+.card-time .answer {
+  background: #ffd21f;
+}
+
+.clock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Wider than the other graphics, to fill the card */
+.clock .graphic {
+  width: calc(var(--u) * 360);
+}
+
+.clock text {
+  font-size: 14px;
+}
+
+.clock .disc {
+  position: absolute;
+  width: calc(var(--u) * 136);
+  height: calc(var(--u) * 136);
+  box-shadow: 0 calc(var(--u) * 7) 0 var(--edge);
+}
+
+.clock line {
+  stroke: var(--ink);
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+.clock .favorite {
+  stroke: var(--red);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clock line {
+    animation: appear .2s calc(.25s + var(--i) * .03s) backwards;
+  }
+}

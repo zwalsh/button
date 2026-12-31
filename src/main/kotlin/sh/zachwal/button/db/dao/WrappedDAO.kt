@@ -147,13 +147,14 @@ interface WrappedDAO {
     fun pressedTogether(from: Instant, to: Instant): List<PressedTogether>
 
     /**
-     * Each contact's longest run of presses without a gap of more than a minute. The earliest wins a tie.
+     * Each contact's longest run of presses without a gap of more than 3 minutes, and how long all of
+     * their runs add up to. The earliest wins a tie.
      */
     @SqlQuery(
         """
             with gaps as (
               select contact_id, time,
-                time - lag(time) over (partition by contact_id order by time) > interval '60 seconds' as new_session
+                time - lag(time) over (partition by contact_id order by time) > interval '3 minutes' as new_session
               from press
               where time >= :from and time < :to and contact_id is not null
             ),
@@ -165,7 +166,9 @@ interface WrappedDAO {
             select distinct on (contact_id)
               contact_id,
               min(time) as started_at,
-              (extract(epoch from max(time) - min(time)) * 1000)::bigint as millis
+              (extract(epoch from max(time) - min(time)) * 1000)::bigint as millis,
+              (sum(extract(epoch from max(time) - min(time))) over (partition by contact_id) * 1000)::bigint
+                as all_sessions_millis
             from numbered
             group by contact_id, session
             order by contact_id, millis desc, started_at

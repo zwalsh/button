@@ -25,7 +25,7 @@ class WrappedStatsCalculatorTest {
         vararg hourlyPresses: HourlyPresses,
         textsAnswered: List<TextsAnswered> = emptyList(),
         pressedTogether: List<PressedTogether> = emptyList(),
-        sessions: List<LongestSession> = hourlyPresses.map { LongestSession(it.contactId, from, 0) },
+        sessions: List<LongestSession> = hourlyPresses.map { LongestSession(it.contactId, from, 0, 0) },
         totalPresses: Int = hourlyPresses.sumOf { it.presses },
     ): Map<Int, WrappedStats> {
         val wrappedDAO: WrappedDAO = mockk {
@@ -135,7 +135,7 @@ class WrappedStatsCalculatorTest {
             every { textsAnswered(from, to) } returns emptyList()
             every { pressedTogether(from, to) } returns emptyList()
             every { longestSessions(from, to) } returns
-                listOf(LongestSession(1, noon, 0), LongestSession(2, noon, 0))
+                listOf(LongestSession(1, noon, 0, 0), LongestSession(2, noon, 0, 0))
             every { totalPresses(from, to) } returns 10
         }
 
@@ -219,11 +219,13 @@ class WrappedStatsCalculatorTest {
         val stats = calculate(
             HourlyPresses(1, monday, 12, 1),
             HourlyPresses(2, monday, 12, 1),
-            sessions = listOf(LongestSession(2, later, 2000), LongestSession(1, from, 1000)),
+            sessions = listOf(LongestSession(2, later, 2000, 5000), LongestSession(1, from, 1000, 1000)),
         )
 
         assertThat(stats.getValue(1).longestSession).isEqualTo(LongestSessionStats(from, 1000))
         assertThat(stats.getValue(2).longestSession).isEqualTo(LongestSessionStats(later, 2000))
+        assertThat(stats.getValue(1).totalTimeMillis).isEqualTo(1000)
+        assertThat(stats.getValue(2).totalTimeMillis).isEqualTo(5000)
     }
 
     @Test

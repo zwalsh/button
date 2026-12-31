@@ -2,6 +2,7 @@ package sh.zachwal.button.wrapped
 
 import sh.zachwal.button.db.dao.WrappedDAO
 import sh.zachwal.button.db.jdbi.HourlyPresses
+import sh.zachwal.button.db.jdbi.LongestSession
 import sh.zachwal.button.db.jdbi.PressedTogether
 import java.time.Instant
 import java.time.LocalDate
@@ -63,10 +64,20 @@ class WrappedStatsCalculator @Inject constructor(
                 longestSession = longestSessions.getValue(contactId).let {
                     LongestSessionStats(it.startedAt, it.millis)
                 },
+                totalTimeMillis = totalTimeMillis(longestSessions.getValue(contactId)),
                 everyone = everyone,
             )
         }
     }
+
+    /**
+     * The time from the first press to the last of every session, added up. That includes the pauses
+     * between presses, because we only know how long presses were held since December 21, 2026.
+     *
+     * TODO: from 2027, use the time that presses were actually held (press.released_at) instead,
+     *  counting overlapping presses once. PressDAO.pressMillisByPersonSince does this for one day.
+     */
+    private fun totalTimeMillis(sessions: LongestSession): Long = sessions.allSessionsMillis
 
     private fun <K> sumPresses(hours: List<HourlyPresses>, key: (HourlyPresses) -> K): Map<K, Int> =
         hours.groupingBy(key).fold(0) { total, hour -> total + hour.presses }

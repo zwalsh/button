@@ -1,0 +1,63 @@
+/* Pills are placed by WrappedPartyLayout.kt */
+.card-party .answer {
+  background: #ff9ec4;
+}
+
+.guests {
+  position: relative;
+  flex: none;
+  width: calc(var(--u) * 338);
+  height: calc(var(--u) * 488);
+}
+
+.guests .graphic {
+  width: 100%;
+}
+
+.guests line {
+  stroke: rgba(22, 17, 15, .3);
+  stroke-width: 3px;
+}
+
+.guests .disc {
+  --edge: var(--green-edge);
+  position: absolute;
+  top: calc(var(--u) * 174);
+  left: calc(var(--u) * 99);
+  flex-direction: column;
+  width: calc(var(--u) * 140);
+  height: calc(var(--u) * 140);
+  background: var(--green);
+  box-shadow: 0 calc(var(--u) * 9) 0 var(--edge), 0 calc(var(--u) * 16) calc(var(--u) * 18) rgba(0, 0, 0, .2);
+}
+
+.guests .unit {
+  padding-top: calc(var(--u) * 6);
+  color: var(--ink);
+  font-size: calc(var(--u) * 19);
+}
+
+.guest {
+  position: absolute;
+  top: calc(var(--u) * var(--y));
+  left: calc(var(--u) * var(--x));
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(var(--u) * var(--width));
+  overflow: hidden;
+  padding: calc(var(--u) * 7) calc(var(--u) * 11);
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 calc(var(--u) * 3) 0 rgba(0, 0, 0, .18);
+  font-size: calc(var(--u) * 15);
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guest {
+    animation: appear .25s calc(.35s + var(--i) * .08s) backwards;
+  }
+}

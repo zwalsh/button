@@ -1,0 +1,46 @@
+.card-answered .answer {
+  background: #19c2b0;
+}
+
+.card-answered .big {
+  --edge: #0b7468;
+  align-self: flex-start;
+  color: white;
+}
+
+.card-answered h2:first-child {
+  margin-bottom: calc(var(--u) * 6);
+}
+
+.graphic .shadow {
+  fill: #0b7468;
+}
+
+.graphic .paper {
+  fill: white;
+}
+
+.graphic .words {
+  fill: none;
+  stroke: #c3cfcd;
+  stroke-width: 13px;
+  stroke-linecap: round;
+}
+
+.graphic .taps {
+  fill: none;
+  stroke: white;
+  stroke-width: 11px;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-answered .bubble {
+    animation: rise .35s .3s ease-out backwards;
+  }
+
+  .card-answered .reply,
+  .card-answered .taps {
+    animation: appear .25s .75s backwards;
+  }
+}

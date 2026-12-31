@@ -1,0 +1,16 @@
+.card-people .answer {
+  background: #cdb8ff;
+}
+
+.card-people .big {
+  --edge: #8c6bd8;
+  align-self: flex-start;
+  color: #4a1fa0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The whole crowd arrives in about half a second, however many rows it has */
+  .card-people g {
+    animation: rise .35s calc(.25s + var(--i) / var(--rows) * .6s) ease-out backwards;
+  }
+}

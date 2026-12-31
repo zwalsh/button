@@ -28,5 +28,6 @@ fun wrappedStats() = WrappedStats(
     buddy = BuddyStats(contactId = 2, sharedMinutes = 12),
     longestStreak = 1,
     longestSession = LongestSessionStats(Instant.parse("2023-12-10T17:00:00Z"), 191_000),
+    totalTimeMillis = 18_305_000,
     everyone = EveryoneStats(presses = 4_499_389),
 )

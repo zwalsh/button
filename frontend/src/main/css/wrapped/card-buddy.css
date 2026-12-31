@@ -1,0 +1,43 @@
+.card-buddy .answer {
+  background: #4a1fa0;
+  color: white;
+}
+
+.card-buddy .name {
+  --edge: #22094f;
+  align-self: stretch;
+  flex: none;
+  margin-top: calc(var(--u) * 18);
+  /* Room for the edge below the letters, which would otherwise be cut off */
+  padding-bottom: .1em;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* Small enough for thousands of minutes to fit on one line */
+.card-buddy .pill {
+  font-size: calc(var(--u) * 16);
+  white-space: nowrap;
+}
+
+.card-buddy .gap {
+  fill: #4a1fa0;
+}
+
+.card-buddy .halo {
+  opacity: .07;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card-buddy .first {
+    animation: rise .35s .3s ease-out backwards;
+  }
+
+  .card-buddy .second {
+    animation: rise .35s .55s ease-out backwards;
+  }
+}
